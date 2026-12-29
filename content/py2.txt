@@ -1,0 +1,775 @@
+@module py-4 | Intermediate | Files and folders
+blurb: Read, write, rename, move and back up files without touching the mouse.
+
+@lesson py-4-1
+title: Reading and writing text files
+video: Uh2ebFW8OYM | Python Tutorial: File Objects - Reading and Writing to Files | Corey Schafer
+goal: Open a file safely, read it and save a new one.
+@notes
+Open files with `with open(...)`. The `with` part closes the file for you, even if something goes wrong halfway.
+
+The second value is the **mode**:
+- `"r"` reads (this is the default)
+- `"w"` writes, and **wipes what was there before**
+- `"a"` adds to the end
+
+Always add `encoding="utf-8"`, so accents and symbols survive on every computer.
+
+Loop over a file to get one line at a time. Each line ends with a hidden "new line" character, so use `.strip()`. When you write, add `\n` yourself where you want a line to end.
+@files
+log.txt
+09:00 OK backup finished
+09:05 ERROR disk full
+09:10 OK email sent
+09:15 ERROR no internet
+@code python | Pull the errors out of a log
+errors = []
+with open("log.txt", encoding="utf-8") as f:
+    for line in f:
+        if "ERROR" in line:
+            errors.append(line.strip())
+
+with open("errors.txt", "w", encoding="utf-8") as f:
+    for line in errors:
+        f.write(line + "\n")
+
+print(len(errors), "errors saved")
+@try
+Read `names.txt`, and write a new file called `badges.txt` with one line per person, like `Hello Ada`.
+@tfiles
+names.txt
+Ada
+Grace
+Alan
+@start
+with open("names.txt", encoding="utf-8") as f:
+    names = f.read().splitlines()
+
+print(names)
+@check
+assert exists("badges.txt"), "Create a file called badges.txt"
+assert read("badges.txt").strip().splitlines() == ["Hello Ada", "Hello Grace", "Hello Alan"], "Each line of badges.txt should be Hello and the name"
+@sol
+with open("names.txt", encoding="utf-8") as f:
+    names = f.read().splitlines()
+
+with open("badges.txt", "w", encoding="utf-8") as f:
+    for name in names:
+        f.write(f"Hello {name}\n")
+
+print("Done")
+@quiz
+Q: You open an existing file with mode "w". What happens to its contents?
+* They are wiped
+- New text is added to the end
+- Nothing until you save
+= Use "a" to add to a file. Use "w" only when you want to replace it.
+Q: Why use with open(...)?
+- It opens files faster
+* It closes the file for you, even after an error
+- It is the only way to read a file
+= A file left open can lose data or stay locked.
+
+@lesson py-4-2
+title: Finding files with pathlib
+video: yxa-DJuuTBI | Python Tutorial: Pathlib - The Modern Way to Handle File Paths | Corey Schafer
+goal: Point at any file or folder and list what is inside.
+@notes
+A **path** is a file's address. Windows writes addresses with `\` and Mac with `/`. The `pathlib` module handles both, so your script works everywhere.
+
+Build paths with `/`: `Path("reports") / "june.csv"`. Your home folder is `Path.home()`, so Downloads is `Path.home() / "Downloads"`.
+
+A path knows its own parts:
+- `.name` is `june.csv`
+- `.stem` is `june`
+- `.suffix` is `.csv`
+- `.parent` is the folder
+
+To list files, use `folder.glob("*.pdf")`. Use `rglob` to search inside every subfolder too. Check first with `.exists()`, `.is_file()` or `.is_dir()`.
+@files
+docs/june.pdf
+x
+docs/notes.txt
+hello
+docs/old/may.pdf
+x
+@code python | Look around a folder
+from pathlib import Path
+
+folder = Path("docs")
+print("Exists?", folder.exists())
+
+for path in sorted(folder.iterdir()):
+    print(path.name, "| ending:", path.suffix, "| folder:", path.is_dir())
+
+pdfs = sorted(folder.rglob("*.pdf"))
+print("PDFs in all folders:", [p.name for p in pdfs])
+@try
+Make a sorted list called `images` with the **names** of all `.jpg` files anywhere inside the `photos` folder.
+@tfiles
+photos/cat.jpg
+x
+photos/trip/beach.jpg
+x
+photos/trip/plan.txt
+x
+photos/dog.jpg
+x
+@start
+from pathlib import Path
+
+folder = Path("photos")
+images = []
+print(images)
+@check
+assert ns.get("images") == ["beach.jpg", "cat.jpg", "dog.jpg"], "images should be ['beach.jpg', 'cat.jpg', 'dog.jpg']. Use rglob and .name, then sorted()"
+@sol
+from pathlib import Path
+
+folder = Path("photos")
+images = sorted(p.name for p in folder.rglob("*.jpg"))
+print(images)
+@quiz
+Q: What is Path("a/report.csv").stem?
+- .csv
+* report
+- report.csv
+= stem is the name without its ending. name includes the ending.
+Q: What is the difference between glob and rglob?
+- rglob is random
+* rglob also searches inside subfolders
+- glob only finds PDFs
+= The r stands for recursive.
+
+@lesson py-4-3
+title: Moving, copying and renaming safely
+video: ve2pmm5JqmI | Python Tutorial: Automate Parsing and Renaming of Multiple Files | Corey Schafer
+video2: Mjny9tRUhsA | Moving and Renaming Files and Folders Using the shutil Module - Python Recipe | lazy tutorials
+goal: Reorganise real files without losing any.
+@notes
+`shutil` does the heavy lifting: `shutil.move(a, b)`, `shutil.copy2(a, b)` and `shutil.copytree` for whole folders. Make a folder with `path.mkdir(parents=True, exist_ok=True)`.
+
+Scripts work fast, and that includes mistakes. Protect yourself:
+1. **Do a dry run first.** Print what would happen, without doing it.
+2. **Practise on a copy** of the folder.
+3. **Never overwrite.** Check whether the new name already exists.
+4. **Avoid deleting.** Move files to a "To delete" folder instead.
+
+Make a list of the files *before* you start moving them. Changing a folder while you loop over it can make Python skip files.
+@files
+inbox/a.pdf
+x
+inbox/b.jpg
+x
+@code python | Dry run first, then for real
+import shutil
+from pathlib import Path
+
+DRY_RUN = True      # change to False when the plan looks right
+
+inbox = Path("inbox")
+for path in list(inbox.iterdir()):
+    target = Path("sorted") / path.suffix[1:] / path.name
+    print(path, "->", target)
+    if not DRY_RUN:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(path), str(target))
+@try
+Rename every `.txt` file in `notes` so it starts with `2026-`. For example `plan.txt` becomes `2026-plan.txt`. Leave other files alone.
+@tfiles
+notes/plan.txt
+x
+notes/ideas.txt
+x
+notes/logo.png
+x
+@start
+from pathlib import Path
+
+folder = Path("notes")
+for path in list(folder.glob("*.txt")):
+    print(path.name)
+@check
+assert listing("notes") == ["2026-ideas.txt", "2026-plan.txt", "logo.png"], "The folder should hold 2026-ideas.txt, 2026-plan.txt and logo.png. Hint: path.rename(path.with_name(...))"
+@sol
+from pathlib import Path
+
+folder = Path("notes")
+for path in list(folder.glob("*.txt")):
+    path.rename(path.with_name("2026-" + path.name))
+    print("Renamed", path.name)
+@quiz
+Q: What is a dry run?
+* Showing what the script would do, without doing it
+- Running the script twice
+- Running it without internet
+= It is the cheapest safety net in automation.
+Q: Why wrap the loop in list(...) when moving files?
+- It sorts them
+* It takes a snapshot first, so moving files does not upset the loop
+- move() only works on lists
+= Otherwise you are changing the folder while Python is still reading it.
+
+@lesson py-4-4
+title: Dates and times
+video: DwBDHsdX6XQ | Learn Python DATES & TIMES in 6 minutes! | Bro Code
+goal: Put dates in file names and work out deadlines.
+@notes
+Dates appear in almost every automation: file names, reports, reminders. Use the `datetime` module.
+
+- `datetime.now()` is this moment, `date.today()` is today
+- `strftime` turns a date **into text**: `now.strftime("%Y-%m-%d")`
+- `strptime` turns **text into a date**: `datetime.strptime("03/06/2026", "%d/%m/%Y")`
+
+Subtract two dates and you get a `timedelta`, which has `.days`. Add one to move forward: `today + timedelta(days=30)`.
+
+Name files with the year first, like `2026-06-03-report.csv`. Then sorting by name also sorts by date.
+@code python | Is this invoice late?
+from datetime import date, datetime, timedelta
+
+sent = datetime.strptime("03/06/2026", "%d/%m/%Y").date()
+due = sent + timedelta(days=30)
+today = date(2026, 7, 10)      # normally date.today()
+
+print("Due on", due.strftime("%A %d %B %Y"))
+print("Days late:", (today - due).days)
+print("File name:", f"{today:%Y-%m-%d}-invoice.pdf")
+@try
+Write `days_until(text, today)`. It gets a date as text like `"2026-12-25"` and returns the number of days from `today` until then.
+@start
+from datetime import date, datetime
+
+def days_until(text, today):
+    return 0
+
+print(days_until("2026-12-25", date(2026, 12, 1)))
+@check
+from datetime import date as _d
+f = ns.get("days_until")
+assert f("2026-12-25", _d(2026, 12, 1)) == 24, "From 1 December to 25 December should be 24"
+assert f("2026-01-01", _d(2026, 1, 3)) == -2, "A date in the past should give a negative number"
+@sol
+from datetime import date, datetime
+
+def days_until(text, today):
+    target = datetime.strptime(text, "%Y-%m-%d").date()
+    return (target - today).days
+
+print(days_until("2026-12-25", date(2026, 12, 1)))
+@quiz
+Q: Which turns text into a date?
+- strftime
+* strptime
+- timedelta
+= Remember p for parse (read text) and f for format (make text).
+Q: Why name files like 2026-06-03-report.csv?
+- Excel requires it
+* Sorting by name then also sorts by date
+- It makes files smaller
+= Year, then month, then day always sorts correctly.
+
+@project py-4
+title: Downloads folder organiser
+time: 3 to 4 hours
+brief: Turn a messy Downloads folder into tidy, dated folders. You will keep using this one long after the course.
+@steps
+- Copy some files into a practice folder. Do not start with your real Downloads
+- Make a dictionary that maps endings to folders, such as `.pdf` to `Documents`
+- Loop over the files, skipping folders, and work out where each should go
+- Add a `DRY_RUN` switch that prints the plan without moving anything
+- If the target name exists, add ` (1)`, ` (2)` and so on. Never overwrite
+- Write each move to `moves.csv` with the time, the old path and the new path
+- When you trust it, run it on the real folder
+@start
+# organiser.py
+import shutil
+from pathlib import Path
+
+DRY_RUN = True
+SOURCE = Path("practice")          # later: Path.home() / "Downloads"
+FOLDERS = {
+    ".pdf": "Documents", ".docx": "Documents",
+    ".jpg": "Images", ".png": "Images",
+    ".zip": "Archives",
+}
+
+def free_name(target):
+    """Return target, or 'name (1).ext' and so on if it already exists."""
+    return target
+
+for path in list(SOURCE.iterdir()):
+    if path.is_dir():
+        continue
+    folder = FOLDERS.get(path.suffix.lower(), "Other")
+    # work out the target, print the plan, then move
+@done
+- A dry run changes nothing on disk
+- Two files with the same name both survive
+- Unknown file types go to `Other`
+- `moves.csv` tells you exactly where every file went
+@stretch
+- Write `undo.py`, which reads `moves.csv` and puts everything back
+- Move files older than 90 days into an `Old` folder
+
+@module py-5 | Intermediate | Spreadsheets and data
+blurb: Read CSV, JSON and Excel files, and turn raw rows into finished reports.
+
+@lesson py-5-1
+title: CSV files
+video: q5uM4VKywbA | Python Tutorial: CSV Module - How to Read, Parse, and Write CSV Files | Corey Schafer
+goal: Read rows from a CSV and write a new one.
+@notes
+A **CSV** is a spreadsheet saved as plain text, with commas between the columns. Nearly every program can export one, so it is the common language of automation.
+
+`csv.DictReader` gives you each row as a dictionary, so you can write `row["price"]` instead of remembering column numbers.
+
+Three things to remember:
+- **Every value is text.** Convert numbers before doing sums.
+- Open the file with `newline=""`, or Windows may add blank lines.
+- If the first column name looks strange, the file came from Excel. Use `encoding="utf-8-sig"`.
+@files
+orders.csv
+date,item,price,status
+2026-06-01,Mug,12,paid
+2026-06-02,Poster,20,open
+2026-06-02,Mug,12,paid
+@code python | Keep only the paid orders
+import csv
+
+with open("orders.csv", newline="", encoding="utf-8") as f:
+    rows = list(csv.DictReader(f))
+
+paid = [row for row in rows if row["status"] == "paid"]
+print("Paid total:", sum(float(row["price"]) for row in paid))
+
+with open("paid.csv", "w", newline="", encoding="utf-8") as f:
+    writer = csv.DictWriter(f, fieldnames=["date", "item", "price", "status"])
+    writer.writeheader()
+    writer.writerows(paid)
+@try
+Read `staff.csv`. Work out each person's pay (`hours` times `rate`) and store the results in a dictionary called `pay`, like `{"Ada": 300.0}`.
+@tfiles
+staff.csv
+name,hours,rate
+Ada,10,30
+Grace,7.5,40
+@start
+import csv
+
+pay = {}
+with open("staff.csv", newline="", encoding="utf-8") as f:
+    for row in csv.DictReader(f):
+        print(row)
+
+print(pay)
+@check
+assert ns.get("pay") == {"Ada": 300.0, "Grace": 300.0}, "pay should be {'Ada': 300.0, 'Grace': 300.0}. Convert hours and rate with float()"
+@sol
+import csv
+
+pay = {}
+with open("staff.csv", newline="", encoding="utf-8") as f:
+    for row in csv.DictReader(f):
+        pay[row["name"]] = float(row["hours"]) * float(row["rate"])
+
+print(pay)
+@quiz
+Q: What type is row["price"] from a DictReader?
+* Text
+- A float
+- It depends on the column
+= CSV files have no types. Everything is text until you convert it.
+Q: What does DictReader use as the keys?
+- Column numbers
+* The names in the first row
+- The file name
+= That is why row["price"] works.
+
+@lesson py-5-2
+title: JSON data
+video: 9N6a-VLBa2I | Python Tutorial: Working with JSON Data using the json Module | Corey Schafer
+goal: Read and write the format that websites and apps speak.
+@notes
+**JSON** is how programs send data to each other. It looks almost the same as Python dictionaries and lists, and it can be nested: lists inside dictionaries inside lists.
+
+There are four functions, and the `s` means "string":
+- `json.load(file)` and `json.dump(data, file)` work with **files**
+- `json.loads(text)` and `json.dumps(data)` work with **text**
+
+Use `indent=2` to make it readable.
+
+To reach nested data, go one step at a time: `data["customer"]["address"]["city"]`. Print each level if you get lost.
+
+JSON is also ideal for **settings files**, so you can change how a script behaves without editing the code.
+@files
+settings.json
+{"folder": "reports", "max_files": 5, "email": {"to": "me@example.com", "send": true}}
+@code python | Read settings, change them, save them
+import json
+
+with open("settings.json", encoding="utf-8") as f:
+    settings = json.load(f)
+
+print("Send to:", settings["email"]["to"])
+
+settings["max_files"] = 10
+with open("settings.json", "w", encoding="utf-8") as f:
+    json.dump(settings, f, indent=2)
+
+print(json.dumps(settings, indent=2))
+@try
+`reply` is text from a weather service. Turn it into data, then store the temperature in `temp` and the list of alert titles in `titles`.
+@start
+import json
+
+reply = '{"city": "Lagos", "now": {"temp": 31, "wind": 12}, "alerts": [{"title": "Heat"}, {"title": "Storm"}]}'
+
+@check
+assert ns.get("temp") == 31, "temp should be data['now']['temp'], which is 31"
+assert ns.get("titles") == ["Heat", "Storm"], "titles should be ['Heat', 'Storm']"
+@sol
+import json
+
+reply = '{"city": "Lagos", "now": {"temp": 31, "wind": 12}, "alerts": [{"title": "Heat"}, {"title": "Storm"}]}'
+
+data = json.loads(reply)
+temp = data["now"]["temp"]
+titles = [alert["title"] for alert in data["alerts"]]
+print(temp, titles)
+@quiz
+Q: You have JSON as text in a variable. Which function do you use?
+- json.load
+* json.loads
+- json.dump
+= The s in loads means it reads a string.
+Q: Why keep settings in a JSON file?
+* You can change them without editing the code
+- Python runs faster
+- JSON files are encrypted
+= JSON is plain text, so never keep passwords in it.
+
+@lesson py-5-3
+title: Excel files with openpyxl
+video: 7YS6YDQKFh0 | Automate Excel With Python - Python Excel Tutorial (OpenPyXL) | Tech With Tim
+video2: xjO5ns0nj2c | Automating Excel with Python and OpenPyXL | Mouse Vs Python
+goal: Fill in and format an Excel workbook from Python.
+@notes
+Use `openpyxl` for real `.xlsx` files with several sheets, formulas and formatting. Install it with `pip install openpyxl`.
+
+A **workbook** is the file, a **worksheet** is one tab, and you reach a cell with `sheet["B2"]`. `sheet.append([...])` adds a whole row.
+
+Good to know:
+- Formulas are just text: `sheet["B5"] = "=SUM(B2:B4)"`. **Excel** works out the answer when you open the file, not Python.
+- To read answers that Excel has already calculated, use `load_workbook(name, data_only=True)`.
+- **Close the file in Excel first.** On Windows, saving to an open file fails with `PermissionError`.
+- Save under a new name while you are testing, so the original stays safe.
+@code python | Run this on your computer
+from openpyxl import Workbook
+from openpyxl.styles import Font
+
+book = Workbook()
+sheet = book.active
+sheet.title = "June"
+
+sheet.append(["Item", "Sales"])
+for row in [["Mug", 120], ["Poster", 80], ["Notebook", 45]]:
+    sheet.append(row)
+
+last = sheet.max_row
+sheet[f"A{last + 1}"] = "Total"
+sheet[f"B{last + 1}"] = f"=SUM(B2:B{last})"
+
+for cell in sheet[1]:
+    cell.font = Font(bold=True)
+sheet.column_dimensions["A"].width = 20
+
+book.save("june-sales.xlsx")
+print("Saved june-sales.xlsx")
+@do
+- Install openpyxl, run the example and open the file it makes
+- Add a third column called `Price`, and a fourth with a formula that multiplies sales by price
+- Make every sales figure over 100 bold
+- Add a second sheet called `July` with `book.create_sheet("July")`
+@quiz
+Q: You write =SUM(B2:B4) into a cell. Who does the sum?
+- openpyxl, when you save
+* Excel, when the file is opened
+- Nobody
+= openpyxl stores the formula as text. Excel calculates it.
+Q: You get PermissionError when saving. What should you check first?
+* Whether the file is open in Excel
+- Whether you have internet
+- Whether Python is up to date
+= Excel locks open files on Windows.
+
+@lesson py-5-4
+title: Fast analysis with pandas
+video: aPyKAve54hw | Pandas for Beginners: Learn Python Data Analysis in 10 Minutes! | The Data Mentor
+video2: 2uvysYbKdjM | Complete Python Pandas Data Science Tutorial! (2025 Updated Edition) | Keith Galli
+goal: Filter, group and summarise thousands of rows in a few lines.
+@notes
+**pandas** is Excel with a keyboard. It loads a table into a **DataFrame** and can summarise a huge file in one line. Install it with `pip install pandas openpyxl`.
+
+The moves you will use most:
+- `df.head()` and `df.info()` to look at the data first
+- `df[df["price"] > 10]` to filter rows
+- `df["total"] = df["price"] * df["qty"]` to add a column
+- `df.groupby("region")["total"].sum()` to summarise, like a pivot table
+- `df.merge(other, on="id")` to join two tables, like VLOOKUP
+- `df.to_excel("out.xlsx", index=False)` to save
+
+Rule of thumb: use pandas to **calculate**, and openpyxl to make the result **look good**.
+@code python | Run this on your computer
+import pandas as pd
+
+df = pd.DataFrame({
+    "region": ["North", "South", "North", "South"],
+    "item": ["Mug", "Mug", "Poster", "Poster"],
+    "price": [12, 12, 20, 20],
+    "qty": [10, 4, 3, 8],
+})
+
+df["total"] = df["price"] * df["qty"]
+summary = df.groupby("region")["total"].sum().sort_values(ascending=False)
+print(summary)
+
+summary.to_excel("summary.xlsx")
+@do
+- Export any spreadsheet you use as a CSV and load it with `pd.read_csv("file.csv")`
+- Look at it with `head()`, `info()` and `describe()`
+- Make one filtered table and one grouped summary
+- Save both to a single workbook using `pd.ExcelWriter`
+@quiz
+Q: Which line gives total sales for each region?
+- df.sort_values("region")
+* df.groupby("region")["total"].sum()
+- df["region"] + df["total"]
+= groupby puts rows with the same region together, then sum adds them up.
+Q: What should you do first with a new file?
+- Start calculating
+* Look at it with head() and info()
+- Delete the empty rows
+= You will spot missing values and wrong types before they cause trouble.
+
+@project py-5
+title: Monthly sales report builder
+time: 4 to 5 hours
+brief: Every month someone sends you several CSV files, and a manager wants one neat Excel report. Build a script that does the whole job in one run.
+@steps
+- Make a folder called `data` with at least three CSV files with the columns `date`, `region`, `item`, `qty` and `price`
+- Load every CSV in the folder and combine them with `pd.concat`
+- Clean up: remove duplicates, fix capitals in region names, and list rows with missing values
+- Create three summaries: by region, by item and by day
+- Write one workbook with a sheet for each summary, plus the cleaned data
+- Use openpyxl to add bold headers, sensible column widths and a totals row
+- Name the file with the date, like `2026-06-sales-report.xlsx`
+@start
+# report.py
+from pathlib import Path
+import pandas as pd
+
+files = sorted(Path("data").glob("*.csv"))
+frames = [pd.read_csv(f) for f in files]
+sales = pd.concat(frames, ignore_index=True)
+print(f"Loaded {len(sales)} rows from {len(files)} files")
+
+# 1. Clean
+
+# 2. Summarise
+
+# 3. Write the workbook with pd.ExcelWriter
+@done
+- Adding a fourth CSV needs no change to the code
+- Totals match a sum you did by hand on a small file
+- Rows with problems are listed, not silently dropped
+- The workbook looks finished when you open it
+@stretch
+- Add a bar chart with `openpyxl.chart`
+- Compare this month with last month and show the change in percent
+
+@module py-6 | Intermediate | Text patterns, PDFs and Word
+blurb: Pull information out of documents, and create new ones from templates.
+
+@lesson py-6-1
+title: Finding patterns with regular expressions
+video: K8L6KVGG-7o | Python Tutorial: re Module - How to Write and Match Regular Expressions (Regex) | Corey Schafer
+goal: Pull emails, dates and invoice numbers out of any text.
+@notes
+A **regular expression** (regex) describes the *shape* of text. "Three letters, a dash, four digits" becomes `[A-Z]{3}-\d{4}`.
+
+The pieces you need most:
+- `\d` a digit, `\w` a letter, digit or underscore, `\s` a space
+- `+` one or more, `*` zero or more, `?` optional, `{4}` exactly four
+- `[A-Z]` any one of these characters
+- `( )` a **group**, the part you want to keep
+- `\.` a real full stop, because `.` alone means "any character"
+
+Write patterns as `r"..."`, so Python leaves the backslashes alone.
+
+`re.search` finds the first match (or `None`), `re.findall` finds them all, and `re.sub` replaces them. Try your patterns at regex101.com, which explains each piece.
+@code python | Read the key facts from an invoice
+import re
+
+text = "Invoice INV-2041 dated 03/06/2026. Total due: $1,250.00. Questions? billing@example.com"
+
+number = re.search(r"INV-(\d+)", text).group(1)
+date = re.search(r"\d{2}/\d{2}/\d{4}", text).group()
+total = re.search(r"\$([\d,]+\.\d{2})", text).group(1)
+email = re.search(r"[\w.]+@[\w.]+\w", text).group()
+
+print(number, date, float(total.replace(",", "")), email)
+@try
+Find every order code in `text` and store them in a list called `codes`. A code is two capital letters, a dash and four digits, such as `AB-1234`.
+@start
+import re
+
+text = "Shipped AB-1234 and CD-9876 today. Ref ab-1111 is not valid, and XY-55 is too short."
+codes = []
+print(codes)
+@check
+assert "re." in source, "Use the re module"
+assert ns.get("codes") == ["AB-1234", "CD-9876"], "codes should be ['AB-1234', 'CD-9876']. Hint: [A-Z]{2} then - then \\d{4}"
+@sol
+import re
+
+text = "Shipped AB-1234 and CD-9876 today. Ref ab-1111 is not valid, and XY-55 is too short."
+codes = re.findall(r"[A-Z]{2}-\d{4}", text)
+print(codes)
+@quiz
+Q: What does \d+ match?
+- Exactly one digit
+* One or more digits
+- The letter d
+= \d is a digit, and + means one or more.
+Q: re.search(...) finds nothing. What does it return?
+- An empty string
+* None
+- An error
+= Check for None before you call .group(), or the script will crash.
+
+@lesson py-6-2
+title: Reading and combining PDFs
+video: U0HQ3VwClW0 | PyPDF for PDF Handling in Python | Emmanuel Jesuyon Dansu
+video2: 45sdvhfGxpc | Automate Data Extraction from PDF files with Python | Productive Data
+goal: Get text out of PDFs, and merge or split them.
+@notes
+Use `pypdf` (`pip install pypdf`). Older videos use its previous name, `PyPDF2`. The ideas are the same, but install `pypdf`.
+
+A PDF stores where each character sits on the page, not sentences or tables. So the text may come out in an odd order. Always **print the text first**, then write your regex to match what you see.
+
+If `extract_text()` gives you nothing, the PDF is probably a **scan**: a photo of a page. You then need OCR (such as `pytesseract`) or an AI model that can read images. You will do that in the AI course.
+@code python | Run this on your computer
+from pathlib import Path
+from pypdf import PdfReader, PdfWriter
+
+# Read the text from every page
+reader = PdfReader("invoice.pdf")
+text = "\n".join(page.extract_text() for page in reader.pages)
+print(text)
+
+# Merge every PDF in a folder into one file
+writer = PdfWriter()
+for path in sorted(Path("invoices").glob("*.pdf")):
+    writer.append(str(path))
+writer.write("all-invoices.pdf")
+@do
+- Find a text PDF, such as a bill or a booking, and print its text
+- Use a regex to pull out one fact, like the total or the date
+- Merge two PDFs into one
+- Save only page 1 of a PDF as a new file with `writer.add_page(reader.pages[0])`
+@quiz
+Q: extract_text() returns an empty string. What is the likely reason?
+* The PDF is a scanned image
+- pypdf is broken
+- The PDF has too many pages
+= A scan has no text inside it, only a picture. You need OCR.
+Q: What should you do before writing a regex for a PDF?
+- Convert it to Word
+* Print the extracted text and see how it really looks
+- Guess from how the page looks
+= The order of the text is often different from what you see on the page.
+
+@lesson py-6-3
+title: Creating Word documents from a template
+video: KaKOfF3s9Ik | Automate Word Document Generation in Python Tutorial! | Data Automation
+video2: _BVr0h3rlGI | How to Automate Word Documents from Excel CSV Using Python | Dr Pi
+goal: Produce fifty personalised letters from one template.
+@notes
+The easiest way is `docxtpl` (`pip install docxtpl`). You design the letter in Word, and put placeholders in double curly brackets where the details go: `{{ client_name }}`.
+
+Python then fills them in. The fonts, logo and layout stay exactly as you designed them, and a colleague can edit the letter without touching any code.
+
+Pair it with a CSV and you have a **mail merge**: one row in, one document out.
+
+If a placeholder is not replaced, retype it in Word in one go. Word sometimes splits text into hidden pieces when you edit it.
+@code python | Run this on your computer
+import csv
+from pathlib import Path
+from docxtpl import DocxTemplate
+
+Path("letters").mkdir(exist_ok=True)
+
+with open("clients.csv", newline="", encoding="utf-8") as f:
+    for row in csv.DictReader(f):
+        doc = DocxTemplate("template.docx")
+        doc.render({"client_name": row["name"], "amount": row["amount"]})
+        doc.save(f"letters/{row['name']}.docx")
+        print("Created letter for", row["name"])
+@do
+- In Word, write a short letter with `{{ client_name }}` and `{{ amount }}`, and save it as `template.docx`
+- Make `clients.csv` with the columns `name` and `amount`, and three rows
+- Run the script and open the letters
+- Add a `date` placeholder and fill it with today's date
+@quiz
+Q: Why use a Word template instead of building the letter in code?
+- Python cannot create Word files
+* Anyone can change the design without touching the code
+- Templates are smaller
+= Keeping design and code apart makes both easier to change.
+Q: What does one row of the CSV become?
+- One line in a letter
+* One finished document
+- One placeholder
+= That is the idea of a mail merge.
+
+@project py-6
+title: Invoice processor
+time: 4 to 5 hours
+brief: A folder fills up with invoices called `scan1.pdf` and `document(3).pdf`. Read each one, rename it properly and build a list of what you owe.
+@steps
+- Collect or make at least four PDF invoices with different layouts
+- Extract the text and use regex to find the supplier, invoice number, date and total
+- Rename each file like `2026-06-03_acme_INV-2041.pdf`, with a dry run first
+- Write everything you found to `invoices.xlsx`
+- Move any file you could not read into a `needs-review` folder and record why
+- Create a Word summary from a template, with the number of invoices and the total owed
+@start
+# invoices.py
+import re
+from pathlib import Path
+from pypdf import PdfReader
+
+PATTERNS = {
+    "number": r"INV-?\s*(\d+)",
+    "date": r"(\d{2}/\d{2}/\d{4})",
+    "total": r"Total[^\d]*([\d,]+\.\d{2})",
+}
+
+def read_text(path):
+    return "\n".join(p.extract_text() or "" for p in PdfReader(path).pages)
+
+def find_facts(text):
+    """Return a dictionary of facts. Missing ones are None."""
+    facts = {}
+    for name, pattern in PATTERNS.items():
+        match = re.search(pattern, text, re.IGNORECASE)
+        facts[name] = match.group(1) if match else None
+    return facts
+@done
+- No original file is lost or overwritten
+- A missing total sends the file to review instead of crashing
+- The total owed matches a check by hand
+- Running it twice does not add the same invoice twice
+@stretch
+- Add a different set of patterns for each supplier
+- Merge all processed invoices into one PDF for each month

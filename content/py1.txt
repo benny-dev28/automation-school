@@ -1,0 +1,829 @@
+@course py
+title: Python for automation
+blurb: Start with no experience. Finish with scripts that sort files, build reports, read websites and send messages on a schedule.
+
+@module py-1 | Basic | First steps with Python
+blurb: Install Python, write your first script and learn to handle text and numbers.
+
+@lesson py-1-1
+title: What automation is, and installing Python
+video: YYXdXT2l-Gg | Python Tutorial for Beginners 1: Install and Setup for Mac and Windows | Corey Schafer
+video2: s8XjEuplx_U | Python Automation Tutorial - How to Automate Tasks for Beginners [Full Course] | freeCodeCamp.org
+goal: Explain what a script is and have Python working on your computer.
+@notes
+**Automation** means writing down the steps of a boring job once, so a computer can repeat them for you. The written steps are called a **script**. Python is popular for this because it reads almost like English and has ready-made tools for files, Excel, email and websites.
+
+Good jobs to automate have three things in common:
+- You do them again and again.
+- The steps are the same every time.
+- A mistake is easy to notice and fix.
+
+To install Python, go to python.org, download the latest version and run the installer. **On Windows, tick the box "Add python.exe to PATH"** before you click Install. Without it, your computer will not find Python when you type its name.
+
+To check it worked, open a terminal (search for "Terminal" on Mac, or "PowerShell" on Windows) and type the command below. You should see a version number.
+@code bash | In your terminal
+python --version
+# On a Mac, if that fails, try:
+python3 --version
+@try
+Run your very first program here. It should print exactly `Hello, automation!`
+@start
+print("Hello")
+@check
+assert output.strip() == "Hello, automation!", "The output should be exactly: Hello, automation!"
+@sol
+print("Hello, automation!")
+@quiz
+Q: Which job is the best one to automate first?
+- Choosing a birthday present for a friend
+* Renaming 200 photos in the same way every week
+- Deciding which candidate to hire
+= Renaming photos is repeated and follows fixed steps. The other two need human judgement.
+Q: Why tick "Add python.exe to PATH" on Windows?
+- It makes Python run faster
+* It lets your terminal find Python when you type its name
+- It installs extra games
+= PATH is the list of places your computer looks for programs.
+
+@lesson py-1-2
+title: Your workspace: VS Code
+video: D2cwvpJSBX4 | Getting Started with Python in VS Code (Official Video) | Visual Studio Code
+video2: 6i3e-j3wSf0 | Python Tutorial for Beginners with VS Code | Dave Gray
+goal: Create, save and run a Python file on your own computer.
+@notes
+You can write Python in any text editor, but **Visual Studio Code** (VS Code) is free and helps you spot mistakes. Install it, open the Extensions panel, search for "Python" and install the one made by Microsoft.
+
+Set yourself up like this:
+1. Make a folder called `automation-school` somewhere easy to find.
+2. In VS Code choose File, then Open Folder, and pick it.
+3. Create a file called `hello.py`. The `.py` ending tells everyone it is Python.
+4. Type some code, save, and press the triangle Run button at the top right.
+
+Lines that start with `#` are **comments**. Python ignores them. Use them to leave notes for your future self.
+
+In this school you can run code right on the page. Do that to practise. Do the projects in VS Code, because real automation works on real files.
+@code python | hello.py
+# This is my first script
+print("It works!")
+print("I am learning automation")
+@try
+Add a comment on the first line, then print two separate lines: `Setup complete` and `Ready to learn`.
+@start
+# write your comment here
+
+@check
+lines = [l.strip() for l in output.strip().splitlines()]
+assert lines == ["Setup complete", "Ready to learn"], "Print two lines: Setup complete, then Ready to learn"
+assert "#" in source, "Add a comment that starts with #"
+@sol
+# My workspace check
+print("Setup complete")
+print("Ready to learn")
+@quiz
+Q: What does Python do with a line that starts with #?
+* Ignores it
+- Prints it
+- Shows an error
+= Comments are notes for people, not instructions for Python.
+Q: What should a Python file name end with?
+- .txt
+* .py
+- .python
+= The .py ending tells your computer and VS Code that the file is Python.
+
+@lesson py-1-3
+title: Variables, printing and asking for input
+video: WnCBW_Im2UU | Python Tutorial for Beginners #1 - Printing, Input, and Variables | Pretty Printed
+goal: Store information in a variable and use it later.
+@notes
+A **variable** is a labelled box. You put a value in with `=` and get it back by using the name.
+
+Good names say what is inside: `client_name` is better than `x`. Use lowercase letters and underscores, with no spaces.
+
+`input()` pauses the script and waits for someone to type. Whatever they type comes back as **text**, even if it looks like a number.
+
+`print()` can take several things separated by commas. It puts a space between them.
+@code python | A small conversation
+name = input("What is your name? ")
+job = "learning Python"
+print("Hello", name)
+print("Today you are", job)
+@stdin
+Ada
+@try
+Ask for a city with `input()`, store it in a variable called `city`, then print `Weather report for` followed by the city.
+@start
+city = "?"
+print("Weather report for", city)
+@check
+assert "input(" in source, "Use input() to ask for the city"
+assert ns.get("city") == stdin.strip(), "Store what was typed in a variable called city"
+assert "Weather report for " + stdin.strip() in output, "Print: Weather report for, then the city"
+@sol
+city = input("Which city? ")
+print("Weather report for", city)
+@tstdin
+Lagos
+@quiz
+Q: A user types 25 into input(). What type of value do you get?
+- A number
+* Text
+- A list
+= input() always gives you text. You will learn to convert it in the numbers lesson.
+Q: Which is the best variable name for a client's email address?
+- e
+- Client Email
+* client_email
+= It is clear, lowercase and has no spaces. Names cannot contain spaces.
+
+@lesson py-1-4
+title: Working with text (strings)
+video: k9TUPpGqYTo | Python Tutorial for Beginners 2: Strings - Working with Textual Data | Corey Schafer
+goal: Clean up text and slot values into a message.
+@notes
+Text in Python is called a **string**. It goes inside quotes. Automation involves a lot of messy text, so learn these four tools first:
+- `.strip()` removes spaces from both ends
+- `.lower()` and `.title()` change the capitals
+- `.replace("a", "b")` swaps one piece of text for another
+- `len(text)` counts the characters
+
+An **f-string** is the easiest way to build a message. Put an `f` before the first quote, then write variables inside curly brackets.
+
+Strings never change in place. `name.strip()` gives you a *new* string, so save the result: `name = name.strip()`.
+@code python | Cleaning a messy name
+raw = "   aDA lovelace "
+name = raw.strip().title()
+print(name)
+print(f"Dear {name}, your name has {len(name)} letters and spaces.")
+@try
+Clean `raw_email` so it has no spaces around it and is all lowercase. Save it as `email`, then print `Sending to ` followed by the clean address, using an f-string.
+@start
+raw_email = "  Sales@Example.COM "
+email = raw_email
+print(f"Sending to {email}")
+@check
+assert ns.get("email") == "sales@example.com", "email should be sales@example.com. Use .strip() and .lower()"
+assert "Sending to sales@example.com" in output, "Print: Sending to sales@example.com"
+@sol
+raw_email = "  Sales@Example.COM "
+email = raw_email.strip().lower()
+print(f"Sending to {email}")
+@quiz
+Q: What does f"Hi {name}" do?
+- Prints the word name
+* Puts the value of the variable name into the text
+- Makes the text bold
+= The f before the quote switches on the curly brackets.
+Q: After running text.strip(), why might text still have spaces?
+- strip() only works on numbers
+* strip() returns a new string, and you did not save it
+- You must run it twice
+= Write text = text.strip() to keep the cleaned version.
+
+@lesson py-1-5
+title: Numbers and converting types
+video: khKv-8q7YmY | Python Tutorial for Beginners 3: Integers and Floats - Working with Numeric Data | Corey Schafer
+goal: Do sums in Python and turn text into numbers.
+@notes
+Python has two everyday kinds of number: **int** (whole numbers like 7) and **float** (decimals like 7.5).
+
+The signs are `+`, `-`, `*` for multiply and `/` for divide. Two extras are very useful: `//` divides and drops the remainder, and `%` gives you only the remainder.
+
+Files and forms give you text, so convert before you calculate:
+- `int("12")` gives the number 12
+- `float("9.99")` gives 9.99
+- `str(12)` turns a number back into text
+
+To show money neatly, use `:.2f` inside an f-string. It means "two decimal places". Add a comma, `:,.2f`, for thousands.
+@code python | A quick invoice
+hours = float("7.5")
+rate = 40
+total = hours * rate
+print(f"Total: ${total:,.2f}")
+print("Text joins:", "2" + "2")
+print("Numbers add:", 2 + 2)
+@try
+`price` and `quantity` arrive as text. Convert them, work out `total`, add 20% tax to get `with_tax`, and print `with_tax` with two decimal places and a `$` in front.
+@start
+price = "19.99"
+quantity = "3"
+
+@check
+assert abs(ns.get("total", 0) - 59.97) < 0.001, "total should be 19.99 x 3 = 59.97"
+assert abs(ns.get("with_tax", 0) - 71.964) < 0.001, "with_tax should be total x 1.2"
+assert "$71.96" in output, "Print $71.96 using an f-string with :.2f"
+@sol
+price = "19.99"
+quantity = "3"
+total = float(price) * int(quantity)
+with_tax = total * 1.2
+print(f"${with_tax:.2f}")
+@quiz
+Q: What is "5" + "5" in Python?
+- 10
+* 55
+- An error
+= Both are text, so Python joins them together. Use int() first if you want 10.
+Q: What does 17 % 5 give?
+- 3.4
+- 3
+* 2
+= % gives the remainder: 17 is 3 fives, with 2 left over.
+
+@project py-1
+title: Payment reminder writer
+time: 1 to 2 hours
+brief: A small business owner writes the same payment reminder every week. Build a script that asks four questions and prints a polite, ready-to-send reminder.
+@steps
+- Create a file called `reminder.py` in your school folder
+- Ask for the client's name, the invoice number, the amount and the number of days late
+- Clean the name with `.strip()` and `.title()`
+- Convert the amount to a number and add a 5% late fee
+- Print the full message with an f-string, showing money with two decimal places
+- Test it with a messy name like `  jOHN smith `
+@start
+# reminder.py
+client = input("Client name: ")
+invoice = input("Invoice number: ")
+amount = input("Amount owed: ")
+days = input("Days late: ")
+
+# 1. Clean the name
+
+# 2. Convert the amount and add a 5% late fee
+
+# 3. Print the message
+print(f"""
+Dear {client},
+
+...your message here...
+""")
+@done
+- The name looks right however messily it is typed
+- The fee and new total are correct for an amount of 200 (fee 10.00, total 210.00)
+- The message reads like something you would really send
+@stretch
+- Ask for the late fee percentage instead of fixing it at 5%
+- Add a second, firmer version of the message to use later
+
+@module py-2 | Basic | Decisions, lists and loops
+blurb: Teach your scripts to choose, to hold many items and to repeat work.
+
+@lesson py-2-1
+title: Making decisions with if
+video: DZwmZ8Usvnk | Python Tutorial for Beginners 6: Conditionals and Booleans - If, Else, and Elif Statements | Corey Schafer
+goal: Make a script do different things in different situations.
+@notes
+`if` runs code only when something is true. `elif` ("else if") checks another case, and `else` catches everything left over. Python stops at the **first** match, so order matters.
+
+The indented lines belong to the `if`. Indent with four spaces. In Python this is not decoration: it changes what the code means.
+
+Comparisons: `==` equal, `!=` not equal, `>`, `<`, `>=`, `<=`. Join them with `and`, `or` and `not`.
+
+Watch out: one `=` stores a value, two `==` compares values.
+@code python | Sorting support messages
+message = "URGENT: the site is down"
+
+if "urgent" in message.lower():
+    label = "Reply now"
+elif "invoice" in message.lower():
+    label = "Send to finance"
+else:
+    label = "Reply today"
+
+print(label)
+@try
+Set `size` depending on `file_mb`: under 1 is `"small"`, from 1 up to 100 is `"medium"`, more than 100 is `"large"`. Print it.
+@start
+file_mb = 250
+size = ""
+
+print(size)
+@check
+def _size(mb):
+    env = {}
+    exec(source.replace("file_mb = 250", f"file_mb = {mb}"), {"print": lambda *a: None}, env)
+    return env.get("size")
+assert "file_mb = 250" in source, "Keep the first line file_mb = 250 so it can be tested"
+for mb, want in [(0.5, "small"), (1, "medium"), (100, "medium"), (250, "large")]:
+    assert _size(mb) == want, f"For file_mb = {mb}, size should be {want}"
+@sol
+file_mb = 250
+if file_mb < 1:
+    size = "small"
+elif file_mb <= 100:
+    size = "medium"
+else:
+    size = "large"
+print(size)
+@quiz
+Q: What is the difference between = and ==?
+- There is no difference
+* = stores a value, == checks if two values are equal
+- == is faster
+= Mixing these up is one of the most common beginner mistakes.
+Q: Two elif conditions are both true. What happens?
+* Only the first one runs
+- Both run
+- Python shows an error
+= Python stops at the first match, so put the most specific check first.
+
+@lesson py-2-2
+title: Lists: many items in one variable
+video: W8KRzm-HUcc | Python Tutorial for Beginners 4: Lists, Tuples, and Sets | Corey Schafer
+goal: Store, add to, sort and pick from a list.
+@notes
+A **list** holds many values in order, inside square brackets. Think of file names, email addresses or prices.
+
+Counting starts at **zero**. So `files[0]` is the first item and `files[-1]` is the last one.
+
+Useful tools:
+- `files.append("new.txt")` adds to the end
+- `len(files)` counts the items
+- `sorted(files)` gives you a sorted copy
+- `"a.txt" in files` checks if something is there
+- `files[0:3]` gives the first three (it stops before 3)
+
+A **tuple** uses round brackets and cannot change. A **set** uses curly brackets and drops duplicates, which is handy for cleaning mailing lists.
+@code python | List basics
+prices = [4.50, 12.00, 7.25]
+prices.append(3.00)
+print("First:", prices[0])
+print("Total:", sum(prices))
+print("Sorted:", sorted(prices))
+
+emails = ["a@x.com", "b@x.com", "a@x.com"]
+print("Unique:", len(set(emails)))
+@try
+Add `"report.pdf"` to `files`, then make `ordered` a sorted copy of the list, and print how many files there are.
+@start
+files = ["photo.jpg", "budget.xlsx", "notes.txt"]
+
+@check
+assert "report.pdf" in ns.get("files", []), "Use files.append(...) to add report.pdf"
+assert ns.get("ordered") == ["budget.xlsx", "notes.txt", "photo.jpg", "report.pdf"], "ordered should be sorted(files), after adding report.pdf"
+assert "4" in output, "Print the number of files with len(files)"
+@sol
+files = ["photo.jpg", "budget.xlsx", "notes.txt"]
+files.append("report.pdf")
+ordered = sorted(files)
+print(len(files))
+@quiz
+Q: How do you get the first item of a list called names?
+- names[1]
+* names[0]
+- names.first
+= Python counts from zero.
+Q: You have a list of emails with duplicates. What removes them quickest?
+- emails.sort()
+* set(emails)
+- len(emails)
+= A set keeps only one copy of each value.
+
+@lesson py-2-3
+title: Dictionaries: labelled information
+video: daefaLgNkw0 | Python Tutorial for Beginners 5: Dictionaries - Working with Key-Value Pairs | Corey Schafer
+goal: Store information by name and look it up safely.
+@notes
+A **dictionary** stores pairs: a **key** (the label) and a **value**. It is like a contact card: `client["email"]` gives you the email.
+
+Most data on the internet arrives in this shape, so you will use dictionaries all the time.
+
+If a key is missing, `client["phone"]` stops your script with a `KeyError`. Use `client.get("phone", "none")` instead when you are not sure. It gives back your default.
+
+Dictionaries are also perfect for **counting** and for **rules**, such as which folder each file type belongs in.
+@code python | A contact card
+client = {"name": "Ada", "email": "ada@example.com", "paid": False}
+
+client["paid"] = True              # change a value
+client["city"] = "London"          # add a new one
+
+print(client["name"], client["paid"])
+print(client.get("phone", "no phone saved"))
+
+for key, value in client.items():
+    print(key, "=", value)
+@try
+Use the `folders` dictionary to find where a file should go. Set `destination` to the folder for `extension`, or `"Other"` if it is not listed. Print it.
+@start
+folders = {".jpg": "Images", ".pdf": "Documents", ".mp3": "Music"}
+extension = ".zip"
+destination = ""
+print(destination)
+@check
+assert ".get(" in source, "Use folders.get(...) so a missing key does not crash"
+assert ns.get("destination") == "Other", "For .zip the destination should be Other"
+env = {}
+exec(source.replace('extension = ".zip"', 'extension = ".pdf"'), {"print": lambda *a: None}, env)
+assert env.get("destination") == "Documents", "For .pdf the destination should be Documents"
+@sol
+folders = {".jpg": "Images", ".pdf": "Documents", ".mp3": "Music"}
+extension = ".zip"
+destination = folders.get(extension, "Other")
+print(destination)
+@quiz
+Q: What happens with client["phone"] if there is no phone key?
+- You get an empty string
+* Python stops with a KeyError
+- Python adds the key
+= Use client.get("phone") when a key might be missing.
+Q: Which is the best use of a dictionary?
+- Keeping prices in order from low to high
+* Looking up a customer's details by label
+- Repeating a task ten times
+= Dictionaries are for looking things up by name.
+
+@lesson py-2-4
+title: Loops: do it for every item
+video: 6iF8Xb7Z3wQ | Python Tutorial for Beginners 7: Loops and Iterations - For/While Loops | Corey Schafer
+goal: Repeat work over a list without copying code.
+@notes
+Loops are where automation really starts. A `for` loop takes each item in a list, one at a time, and runs the indented lines on it. Ten files or ten thousand, the code is the same.
+
+`range(5)` gives the numbers 0 to 4. `enumerate(items, start=1)` gives you a counter along with each item.
+
+Inside a loop, `continue` skips to the next item and `break` stops the loop completely.
+
+A `while` loop repeats as long as something is true. Make sure it can become false, or it will run forever. If that happens here, press Stop.
+@code python | Adding up only what matters
+orders = [
+    {"item": "Mug", "price": 12, "paid": True},
+    {"item": "Poster", "price": 20, "paid": False},
+    {"item": "Notebook", "price": 8, "paid": True},
+]
+
+total = 0
+for number, order in enumerate(orders, start=1):
+    if not order["paid"]:
+        print(number, order["item"], "is not paid yet")
+        continue
+    total = total + order["price"]
+
+print("Money received:", total)
+@try
+Count how many files of each type there are. Finish with a dictionary called `counts`, for example `{"pdf": 2}`, and print it.
+@start
+files = ["a.pdf", "b.jpg", "c.pdf", "d.txt", "e.jpg", "f.jpg"]
+counts = {}
+
+for name in files:
+    extension = name.split(".")[-1]
+    # add one to the count for this extension
+
+print(counts)
+@check
+assert ns.get("counts") == {"pdf": 2, "jpg": 3, "txt": 1}, "counts should be {'pdf': 2, 'jpg': 3, 'txt': 1}. Hint: counts[extension] = counts.get(extension, 0) + 1"
+@sol
+files = ["a.pdf", "b.jpg", "c.pdf", "d.txt", "e.jpg", "f.jpg"]
+counts = {}
+
+for name in files:
+    extension = name.split(".")[-1]
+    counts[extension] = counts.get(extension, 0) + 1
+
+print(counts)
+@quiz
+Q: What does continue do inside a loop?
+- Stops the whole loop
+* Skips to the next item
+- Starts the loop again from the beginning
+= break stops the loop. continue only skips the current item.
+Q: What numbers does range(3) give?
+- 1, 2, 3
+* 0, 1, 2
+- 0, 1, 2, 3
+= range starts at zero and stops before the number you give.
+
+@project py-2
+title: Expense tracker summary
+time: 2 hours
+brief: You have a month of spending in a list. Build a script that groups it by category, finds where the money went and warns about anything over budget.
+@steps
+- Create `expenses.py` with a list of at least ten expenses, each a dictionary with `item`, `category` and `amount`
+- Loop through and build a `totals` dictionary with the sum for each category
+- Make a `budgets` dictionary with a limit for each category
+- Print one line for each category with the total, the budget and either `OK` or `OVER`
+- Print the grand total and the single biggest expense
+@start
+# expenses.py
+expenses = [
+    {"item": "Bus pass", "category": "Travel", "amount": 45.00},
+    {"item": "Groceries", "category": "Food", "amount": 82.30},
+    {"item": "Coffee", "category": "Food", "amount": 4.20},
+    # add at least seven more
+]
+budgets = {"Travel": 60, "Food": 80}
+
+totals = {}
+for expense in expenses:
+    pass  # add the amount to the right category
+
+@done
+- Category totals add up to the grand total
+- At least one category shows `OVER` and one shows `OK`
+- Adding a new expense to the list needs no other change
+- A category with no budget does not crash the script
+@stretch
+- Sort the categories from biggest to smallest
+- Print a small bar of `#` characters for each category
+
+@module py-3 | Basic | Building reusable tools
+blurb: Wrap code in functions, use other people's packages and handle errors calmly.
+
+@lesson py-3-1
+title: Functions
+video: 9Os0o3wzS_I | Python Tutorial for Beginners 8: Functions | Corey Schafer
+goal: Write a function once and use it anywhere.
+@notes
+A **function** is a named set of steps. You define it once with `def`, then run it by name. If you copy and paste code, that is a sign you need a function.
+
+Values you pass in are **parameters**. The answer comes back with `return`. A parameter can have a default, like `tax=0.2`, so you can leave it out.
+
+`return` and `print` are different. `print` shows something on the screen. `return` hands a value back so the rest of your script can use it. Useful functions nearly always **return**.
+
+Give each function one job and name it with a verb: `clean_name`, `send_report`, `get_total`.
+@code python | One job, one function
+def add_tax(amount, tax=0.2):
+    """Return the amount with tax added, rounded to cents."""
+    return round(amount * (1 + tax), 2)
+
+print(add_tax(100))
+print(add_tax(100, tax=0.05))
+@try
+Write `make_filename(title)`. It should trim spaces, make the text lowercase, swap spaces for `-` and add `.txt`. So `" Weekly Report "` becomes `"weekly-report.txt"`.
+@start
+def make_filename(title):
+    return title
+
+print(make_filename(" Weekly Report "))
+@check
+f = ns.get("make_filename")
+assert callable(f), "Define a function called make_filename"
+assert f(" Weekly Report ") == "weekly-report.txt", "make_filename(' Weekly Report ') should return weekly-report.txt"
+assert f("Sales Q1 2026") == "sales-q1-2026.txt", "It should work for any title, such as Sales Q1 2026"
+@sol
+def make_filename(title):
+    clean = title.strip().lower().replace(" ", "-")
+    return clean + ".txt"
+
+print(make_filename(" Weekly Report "))
+@quiz
+Q: What is the difference between print and return?
+- They are the same
+* print shows a value on screen, return hands it back to your code
+- return only works with numbers
+= If a function only prints, the rest of the script cannot use the answer.
+Q: When should you write a function?
+* When you catch yourself copying and pasting code
+- Only in very large programs
+- Never, they are slower
+= Fix a bug in a function once, and it is fixed everywhere.
+
+@lesson py-3-2
+title: Modules and Python's built-in library
+video: CqvZ3vGoGs0 | Python Tutorial for Beginners 9: Import Modules and Exploring The Standard Library | Corey Schafer
+goal: Bring in ready-made tools with import.
+@notes
+A **module** is a file of Python code you can borrow. Python comes with hundreds of them, called the **standard library**. You bring one in with `import`.
+
+A few you will use a lot:
+- `pathlib` for files and folders
+- `datetime` for dates
+- `json` and `csv` for data
+- `random`, `math` and `statistics` for numbers
+
+Your own files are modules too. If you save functions in `tools.py`, another script in the same folder can write `from tools import make_filename`.
+
+You will often see `if __name__ == "__main__":` at the bottom of scripts. Code under it runs only when you start that file directly, not when another file imports it.
+@code python | Three ways to import
+import random
+from datetime import date
+import statistics as stats
+
+print("Lucky number:", random.randint(1, 10))
+print("Today is", date.today())
+print("Average:", stats.mean([4, 8, 6]))
+@try
+Use the `statistics` module to print the median of `times`, saved in a variable called `middle`.
+@start
+times = [12, 45, 13, 11, 90]
+
+@check
+assert "statistics" in source, "Import the statistics module"
+assert ns.get("middle") == 13, "middle should be statistics.median(times), which is 13"
+assert "13" in output, "Print middle"
+@sol
+import statistics
+
+times = [12, 45, 13, 11, 90]
+middle = statistics.median(times)
+print(middle)
+@quiz
+Q: What is the standard library?
+- A website where you buy Python
+* The set of modules that comes with Python
+- A folder of your own scripts
+= No installation needed: just import.
+Q: Why use if __name__ == "__main__":?
+- It makes the script secure
+* It stops the main code running when the file is imported
+- Python requires it in every file
+= It lets one file be both a script and a set of reusable functions.
+
+@lesson py-3-3
+title: Installing packages in a virtual environment
+video: Kg1Yvry_Ydk | Python Tutorial: VENV (Mac & Linux) - How to Use Virtual Environments with the Built-In venv Module | Corey Schafer
+video2: APOPm01BVrk | Python Tutorial: VENV (Windows) - How to Use Virtual Environments with the Built-In venv Module | Corey Schafer
+goal: Give each project its own packages.
+@notes
+Beyond the standard library, there are hundreds of thousands of free packages at pypi.org. You install them with **pip**.
+
+Different projects can need different versions of the same package. A **virtual environment** solves this. It is a private folder of packages for one project.
+
+The first video is for Mac and Linux, the second is for Windows.
+
+The routine for every new project:
+1. Create the environment once.
+2. Activate it each time you open a terminal. You will see `(.venv)` at the start of the line.
+3. Install what you need.
+4. Save the list in `requirements.txt`, so the project can be set up again anywhere.
+
+VS Code usually notices the environment and offers to use it. If you see `ModuleNotFoundError`, the usual cause is that the environment is not active.
+@code bash | In your project folder
+python -m venv .venv
+
+# Activate it on Windows PowerShell
+.venv\Scripts\Activate.ps1
+
+# Activate it on Mac or Linux
+source .venv/bin/activate
+
+pip install requests
+pip freeze > requirements.txt
+
+# Later, on another computer
+pip install -r requirements.txt
+@do
+- Create a folder called `venv-practice` and open it in a terminal
+- Create and activate a virtual environment
+- Install `requests` and check it with `pip list`
+- Save `requirements.txt` and open it to see what is inside
+- Type `deactivate` to leave the environment
+@quiz
+Q: Why use a virtual environment?
+- It makes your computer faster
+* It keeps each project's packages separate
+- It hides your code from other people
+= Updating a package for one project then cannot break another.
+Q: You installed requests, but Python says ModuleNotFoundError. What is the likely cause?
+* The virtual environment is not active
+- Your internet is slow
+- Python is too new
+= Look for (.venv) at the start of your terminal line.
+
+@lesson py-3-4
+title: Handling errors with try and except
+video: NIWwJbo-9_8 | Python Tutorial: Using Try/Except Blocks for Error Handling | Corey Schafer
+goal: Keep a script running when one item goes wrong.
+@notes
+Automation meets bad data, missing files and broken connections. Without a plan, one bad row stops the whole job.
+
+Put the risky line inside `try`. If it fails, Python jumps to the matching `except`.
+
+Two rules will save you a lot of pain:
+- **Catch a specific error**, such as `ValueError` or `FileNotFoundError`. A bare `except:` hides real bugs, including your own typing mistakes.
+- **Never fail silently.** Print or record what went wrong, so you can fix it.
+
+You can also stop on purpose with `raise ValueError("Amount cannot be negative")` when the data makes no sense.
+@code python | One bad row does not stop the job
+rows = ["12.50", "abc", "7"]
+total = 0
+
+for number, text in enumerate(rows, start=1):
+    try:
+        total = total + float(text)
+    except ValueError:
+        print(f"Row {number} skipped: {text!r} is not a number")
+
+print("Total:", total)
+@try
+Write `to_number(text)`. It should return the text as a float, or `None` when the text is not a number.
+@start
+def to_number(text):
+    return float(text)
+
+print(to_number("3.5"))
+print(to_number("n/a"))
+@check
+f = ns.get("to_number")
+assert f("3.5") == 3.5, "to_number('3.5') should return 3.5"
+assert f("n/a") is None, "to_number('n/a') should return None"
+assert "except ValueError" in source, "Catch ValueError by name"
+@sol
+def to_number(text):
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+print(to_number("3.5"))
+print(to_number("n/a"))
+@quiz
+Q: Why avoid a bare except:?
+- It is slower
+* It hides every mistake, even bugs you need to know about
+- It only works on Windows
+= Name the error you expect, and let surprises show themselves.
+Q: Your script processes 500 files and file 3 is damaged. What is best?
+- Let the script crash
+* Skip that file, record its name and carry on
+- Ignore it and say nothing
+= The job finishes, and you still know what needs attention.
+
+@lesson py-3-5
+title: Reading error messages and debugging
+video: 7qZBwhSlfOo | How to Use a Debugger - Debugger Tutorial | Tech With Tim
+video2: nDvmUPudmpQ | Python Debugging in VS Code: How to Read Tracebacks & Fix Errors | QA and Dev Tips
+goal: Find and fix a bug without panic.
+@notes
+An error message is a map, not a telling-off. Python calls it a **traceback**. Read it **from the bottom up**:
+1. The last line says what went wrong.
+2. The line above shows the exact code.
+3. Above that is how Python got there.
+
+The ones you will meet first:
+- `NameError`: a name is misspelled or not created yet
+- `TypeError`: the wrong kind of value, such as text plus a number
+- `KeyError` and `IndexError`: asked for something that is not there
+- `IndentationError`: the spaces at the start of a line are wrong
+
+When the code runs but the answer is wrong, print the variables along the way, or set a **breakpoint** in VS Code: click left of a line number and press F5. The script pauses there and you can see every value.
+@code python | Read this traceback from the bottom
+def average(numbers):
+    return sum(numbers) / len(numbers)
+
+print(average([10, 20, 30]))
+print(average([]))   # what happens with an empty list?
+@expecterror
+@try
+This script has three bugs. Run it, read the error, fix it, and repeat until it prints `Average order: 25.0`.
+@start
+orders = [20, 25, 30]
+total = 0
+for order in orders:
+    total = total + ordr
+average = total / len(order)
+print("Average order: " + average)
+@check
+assert output.strip().endswith("Average order: 25.0"), "It should print: Average order: 25.0"
+@sol
+orders = [20, 25, 30]
+total = 0
+for order in orders:
+    total = total + order
+average = total / len(orders)
+print("Average order:", average)
+@quiz
+Q: Where do you start reading a traceback?
+- The top line
+* The bottom line
+- The middle
+= The last line names the error and explains it.
+Q: You see TypeError: can only concatenate str (not "int") to str. What is wrong?
+* You tried to join text and a number
+- A file is missing
+- You forgot to import something
+= Convert the number with str(), or use an f-string.
+
+@project py-3
+title: Data cleaning toolkit
+time: 3 hours
+brief: Every automation starts with messy data. Build your own `cleaners.py`, a set of small functions you will reuse in later projects.
+@steps
+- Create a project folder with a virtual environment
+- In `cleaners.py` write `clean_name`, `clean_email`, `clean_phone` and `to_money`
+- `clean_phone` keeps only the digits; `to_money` turns `"$1,200.50"` into `1200.5`
+- Functions return `None` for values that cannot be fixed, such as an email without `@`
+- In `main.py`, import your functions and clean a list of at least eight messy contacts
+- Print the clean contacts, then a separate list of the ones that need a person to look at them
+@start
+# cleaners.py
+def clean_name(text):
+    """'  jOHN  smith ' -> 'John Smith'"""
+
+def clean_email(text):
+    """Return a lowercase email, or None if it is not valid."""
+
+def clean_phone(text):
+    """'(555) 010-7788' -> '5550107788'"""
+
+def to_money(text):
+    """'$1,200.50' -> 1200.5, or None if it is not a number."""
+@done
+- `main.py` contains no cleaning code, only imports and calls to your functions
+- Bad values never crash the script
+- Every rejected contact is listed with the reason
+- Each function has a one-line description in triple quotes
+@stretch
+- Remove duplicate contacts with the same email
+- Handle names with extra spaces in the middle

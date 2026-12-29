@@ -1,0 +1,1137 @@
+@module py-7 | Intermediate | The web
+blurb: Fetch live data, read web pages and drive a real browser.
+
+@lesson py-7-1
+title: Using APIs with requests
+video: tb8gHvYlCFs | Python Requests Tutorial: Request Web Pages, Download Images, POST Data, Read JSON, and More | Corey Schafer
+goal: Ask a web service for data and use the answer.
+@notes
+An **API** is a door that a website opens for programs. You send a request to a web address and get data back, usually as JSON. Install the tool with `pip install requests`.
+
+- **GET** asks for data
+- **POST** sends data, such as a new order
+
+Every reply has a **status code**: 200 means OK, 401 means "who are you?", 404 means not found, 429 means you are asking too often, and 500 or more means their server has a problem.
+
+Three habits of reliable scripts:
+1. Always set `timeout=10`, or the script may wait forever.
+2. Call `response.raise_for_status()` so errors are not ignored.
+3. Pass values with `params={...}` instead of gluing text onto the address.
+@code python | Run this on your computer
+import requests
+
+response = requests.get(
+    "https://api.open-meteo.com/v1/forecast",
+    params={"latitude": 6.45, "longitude": 3.39, "current": "temperature_2m,wind_speed_10m"},
+    timeout=10,
+)
+response.raise_for_status()
+data = response.json()
+
+now = data["current"]
+print(f"Lagos: {now['temperature_2m']} C, wind {now['wind_speed_10m']} km/h")
+@try
+Here is a reply like the ones you will get from an API. Write `describe(status, data)`. For status 200 return `"London: 14 C"`, for 404 return `"City not found"`, and for anything else return `"Try again later"`.
+@start
+def describe(status, data):
+    return ""
+
+print(describe(200, {"city": "London", "current": {"temp": 14}}))
+@check
+f = ns.get("describe")
+assert f(200, {"city": "London", "current": {"temp": 14}}) == "London: 14 C", "For 200, return London: 14 C using the data"
+assert f(200, {"city": "Oslo", "current": {"temp": -3}}) == "Oslo: -3 C", "It should use whatever city and temp are in the data"
+assert f(404, {}) == "City not found", "For 404, return City not found"
+assert f(500, {}) == "Try again later", "For any other status, return Try again later"
+@sol
+def describe(status, data):
+    if status == 200:
+        return f"{data['city']}: {data['current']['temp']} C"
+    if status == 404:
+        return "City not found"
+    return "Try again later"
+
+print(describe(200, {"city": "London", "current": {"temp": 14}}))
+@quiz
+Q: What does status code 429 mean?
+- The page does not exist
+* You are sending too many requests
+- Everything is fine
+= Slow down, wait and try again.
+Q: Why set a timeout?
+* So the script does not wait forever for a slow server
+- To make the server faster
+- It is required by law
+= Without one, a stuck connection can freeze your automation for hours.
+
+@lesson py-7-2
+title: Keeping keys and passwords secret
+video: 8dlQ_nDE7dQ | Load Environment Variables From .env Files in Python | NeuralNine
+video2: CJjSOzb0IYs | How to HIDE Your API Keys in Python Projects | John Watson Rooney
+goal: Use an API key without ever writing it in your code.
+@notes
+Many services give you an **API key**: a password for programs. Anyone who has it can spend your money or read your data. People have lost large sums by putting a key on GitHub, where bots find it within minutes.
+
+The safe routine:
+1. Put secrets in a file called `.env`, one per line: `WEATHER_KEY=abc123`
+2. Add `.env` to a file called `.gitignore`, so it is never uploaded.
+3. Load it with `python-dotenv` and read it with `os.environ`.
+
+If a key ever leaks, do not just delete it from the file. **Cancel it** on the service's website and make a new one.
+@code python | Run this on your computer
+# pip install python-dotenv
+import os
+from dotenv import load_dotenv
+
+load_dotenv()                          # reads the .env file
+
+key = os.environ.get("WEATHER_KEY")
+if not key:
+    raise SystemExit("Add WEATHER_KEY to your .env file first")
+
+print("Key loaded, ending in", key[-4:])
+@try
+Write `mask(secret)`, so you can show a key safely in a log. It returns `****` followed by the last four characters. If the secret has fewer than 8 characters, return only `****`.
+@start
+def mask(secret):
+    return secret
+
+print(mask("sk-test-12345678"))
+@check
+f = ns.get("mask")
+assert f("sk-test-12345678") == "****5678", "mask('sk-test-12345678') should return ****5678"
+assert f("abc123") == "****", "A short secret should return only ****"
+@sol
+def mask(secret):
+    if len(secret) < 8:
+        return "****"
+    return "****" + secret[-4:]
+
+print(mask("sk-test-12345678"))
+@quiz
+Q: What goes in .gitignore?
+- Your favourite packages
+* The names of files that must not be uploaded, such as .env
+- Your API key
+= Git skips everything listed there.
+Q: You uploaded an API key by accident. What do you do first?
+- Delete the file and hope nobody saw it
+* Cancel the key and create a new one
+- Rename the key
+= Old versions stay in the history, so the key must stop working.
+
+@lesson py-7-3
+title: Web scraping with BeautifulSoup
+video: ng2o98k983k | Python Tutorial: Web Scraping with BeautifulSoup and Requests | Corey Schafer
+goal: Pull a list of items out of a web page.
+@notes
+When a site has no API, you can read the page itself. This is **scraping**. Install with `pip install beautifulsoup4 requests`.
+
+Web pages are made of **HTML tags**, like `<h2 class="title">Mug</h2>`. In your browser, right-click something and choose **Inspect** to see its tag and class.
+
+Then use CSS selectors: `soup.select(".product")` finds all matches, and `item.select_one(".price")` finds the first one inside.
+
+**Scrape politely:**
+- Look for an API first. It is easier and more reliable.
+- Read the site's terms and its `/robots.txt`.
+- Wait a second or two between pages.
+- Do not collect personal data.
+
+Practise on books.toscrape.com, a site made for learning.
+@code python | Works right here on a small page
+from bs4 import BeautifulSoup
+
+html = """
+<div class="product"><h2>Mug</h2><span class="price">$12.00</span></div>
+<div class="product"><h2>Poster</h2><span class="price">$20.00</span></div>
+"""
+
+soup = BeautifulSoup(html, "html.parser")
+for item in soup.select(".product"):
+    name = item.select_one("h2").get_text(strip=True)
+    price = float(item.select_one(".price").get_text().replace("$", ""))
+    print(name, price)
+@try
+Build a list called `jobs`. Each item is a dictionary with the job's `title` and its `link`.
+@start
+from bs4 import BeautifulSoup
+
+html = """
+<ul>
+  <li class="job"><a href="/jobs/1">Data Assistant</a> <em>Remote</em></li>
+  <li class="job"><a href="/jobs/2">Python Developer</a> <em>Leeds</em></li>
+  <li class="advert"><a href="/buy">Buy now</a></li>
+</ul>
+"""
+soup = BeautifulSoup(html, "html.parser")
+jobs = []
+
+print(jobs)
+@check
+assert ns.get("jobs") == [{"title": "Data Assistant", "link": "/jobs/1"}, {"title": "Python Developer", "link": "/jobs/2"}], "jobs should hold two dictionaries with title and link. Select .job a, and read the link with a['href']"
+@sol
+from bs4 import BeautifulSoup
+
+html = """
+<ul>
+  <li class="job"><a href="/jobs/1">Data Assistant</a> <em>Remote</em></li>
+  <li class="job"><a href="/jobs/2">Python Developer</a> <em>Leeds</em></li>
+  <li class="advert"><a href="/buy">Buy now</a></li>
+</ul>
+"""
+soup = BeautifulSoup(html, "html.parser")
+jobs = []
+for a in soup.select(".job a"):
+    jobs.append({"title": a.get_text(strip=True), "link": a["href"]})
+
+print(jobs)
+@quiz
+Q: What should you look for before scraping a site?
+* An official API
+- A bigger computer
+- A way to hide who you are
+= An API gives cleaner data and will not break when the design changes.
+Q: Your scraper suddenly returns nothing. What is the most likely cause?
+- Python expired
+* The website changed its layout
+- BeautifulSoup deletes old pages
+= Scrapers depend on the page's structure, so check your selectors again.
+
+@lesson py-7-4
+title: Controlling a browser with Playwright
+video: cO997sPYZ9U | Playwright Python Browser Automation Crash Course | Jie Jenn
+goal: Click, type and download like a person would.
+@notes
+Some pages are built by JavaScript after they load, so `requests` sees an almost empty page. Others need you to click or log in. **Playwright** opens a real browser and controls it for you.
+
+Set-up takes two commands: `pip install playwright`, then `playwright install chromium`.
+
+Find things the way a person would: `get_by_role("button", name="Search")`, `get_by_label("Email")` or `get_by_text("Next")`. These keep working when the design changes.
+
+Playwright waits for things to appear, so you rarely need `sleep`.
+
+A great shortcut: `playwright codegen https://example.com` opens a browser, watches what you do and **writes the code for you**.
+
+Only automate accounts that are yours, and check the site allows it.
+@code python | Run this on your computer
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=False)     # True hides the window
+    page = browser.new_page()
+    page.goto("https://books.toscrape.com")
+
+    page.get_by_role("link", name="Travel").click()
+    for title in page.locator("article h3 a").all():
+        print(title.get_attribute("title"))
+
+    page.screenshot(path="travel.png")
+    browser.close()
+@do
+- Install Playwright and run the example
+- Change it to open the "Mystery" category and also print each price
+- Run `playwright codegen books.toscrape.com`, click around and read the code it writes
+- Make the script click "next" until there are no more pages
+@quiz
+Q: When do you need Playwright instead of requests?
+- For every website
+* When the page is built by JavaScript, or you need to click and type
+- When the site has an API
+= Try the simplest tool first: API, then requests, then a browser.
+Q: What does playwright codegen do?
+* Records your clicks and writes the code
+- Creates a website
+- Fixes your errors
+= It is a very fast way to start a new browser script.
+
+@project py-7
+title: Price watcher
+time: 4 to 5 hours
+brief: Check prices on a practice shop every day, keep a history and show what changed.
+@steps
+- Use books.toscrape.com, which exists for practice
+- Scrape the title, price, stock and link of every book in two categories, across all pages
+- Wait one second between pages, set a timeout and handle failed requests
+- Add the results to `prices.csv` with today's date
+- Compare today with the last run, and print new books, removed books and price changes
+- Get today's exchange rate from a free API and add the price in your own currency
+@start
+# prices.py
+import csv, time
+from datetime import date
+from pathlib import Path
+import requests
+from bs4 import BeautifulSoup
+
+BASE = "https://books.toscrape.com/catalogue/category/books/travel_2/"
+
+def get_page(url):
+    response = requests.get(url, timeout=10)
+    response.raise_for_status()
+    time.sleep(1)
+    return BeautifulSoup(response.text, "html.parser")
+
+def read_books(soup):
+    """Return a list of dictionaries with title, price, stock and link."""
+    return []
+@done
+- It follows the "next" link until the last page
+- A failed page is reported, and the rest still runs
+- `prices.csv` grows on each run without losing old rows
+- You can test the comparison by editing one old price by hand
+@stretch
+- Draw a price history chart with matplotlib
+- Let the user keep a list of books to watch in `settings.json`
+
+@module py-8 | Advanced | Messages and schedules
+blurb: Make scripts that run by themselves and tell you how it went.
+
+@lesson py-8-1
+title: Sending email
+video: JRCJ6RtE3xU | How to Send Emails Using Python - Plain Text, Adding Attachments, HTML Emails, and More | Corey Schafer
+video2: V6hQfGxlPgw | How to Send Email from Python (with attachments) | Tony Teaches Tech
+goal: Send an email with an attachment from a script.
+@notes
+Python can send email through your normal account using **SMTP**, the system email programs use.
+
+For Gmail, your usual password will not work. Turn on 2-step verification, then create an **app password** at myaccount.google.com/apppasswords. Put it in your `.env` file.
+
+`EmailMessage` builds the message. `smtplib` sends it.
+
+Stay safe:
+- **Send to yourself** until it is perfect.
+- Add a dry-run switch that prints instead of sending.
+- Do not send bulk marketing this way. Providers block it, and many countries require consent and an unsubscribe link. Use a proper mailing service.
+@code python | Run this on your computer
+import os, smtplib
+from email.message import EmailMessage
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
+me = os.environ["EMAIL_ADDRESS"]
+
+msg = EmailMessage()
+msg["Subject"] = "Monthly report"
+msg["From"] = me
+msg["To"] = me
+msg.set_content("Hello,\n\nThe report is attached.")
+
+report = Path("june-sales.xlsx")
+msg.add_attachment(
+    report.read_bytes(),
+    maintype="application",
+    subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    filename=report.name,
+)
+
+with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+    server.login(me, os.environ["EMAIL_APP_PASSWORD"])
+    server.send_message(msg)
+print("Sent")
+@try
+Build (but do not send) an email. Write `build(to, name, amount)`, which returns an `EmailMessage` with the subject `Payment reminder`, the right `To`, and a body that includes the name and the amount.
+@start
+from email.message import EmailMessage
+
+def build(to, name, amount):
+    msg = EmailMessage()
+    return msg
+
+print(build("ada@example.com", "Ada", "$50.00"))
+@check
+m = ns["build"]("ada@example.com", "Ada", "$50.00")
+assert m["Subject"] == "Payment reminder", "Set msg['Subject'] to Payment reminder"
+assert m["To"] == "ada@example.com", "Set msg['To'] to the address you are given"
+body = m.get_content()
+assert "Ada" in body and "$50.00" in body, "The body should include the name and the amount"
+@sol
+from email.message import EmailMessage
+
+def build(to, name, amount):
+    msg = EmailMessage()
+    msg["Subject"] = "Payment reminder"
+    msg["To"] = to
+    msg.set_content(f"Dear {name},\n\nA payment of {amount} is due.\n\nThank you")
+    return msg
+
+print(build("ada@example.com", "Ada", "$50.00"))
+@quiz
+Q: What is an app password?
+- Your normal Gmail password
+* A separate password that lets one program use your account
+- A password for your phone
+= You can cancel it at any time without changing your main password.
+Q: What is the best way to test an email script?
+- Send it to all your clients
+* Send it only to yourself first
+- Do not test it
+= You cannot take back an email once it is sent.
+
+@lesson py-8-2
+title: Sending yourself phone alerts
+video: ozQfKhdNjJU | Using Python To Send Telegram Messages To Yourself (In A Few Lines Of Code) | Python With Liu
+goal: Get a message on your phone when something happens.
+@notes
+A phone alert is better than email for short, urgent news. **Telegram** is free and takes about five minutes to set up:
+1. In Telegram, message **@BotFather**, send `/newbot` and follow the steps. You get a **token**.
+2. Send any message to your new bot.
+3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and find your `chat` `id`.
+4. Save the token and the id in `.env`.
+
+After that, a message is a single POST request.
+
+Slack, Discord and Microsoft Teams work in a similar way, using a **webhook**: a private address you post a message to.
+
+Send alerts only when someone needs to act. If you get twenty a day, you will stop reading them.
+@code python | Run this on your computer
+import os
+import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+
+def notify(text):
+    url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage"
+    data = {"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": text}
+    requests.post(url, data=data, timeout=10).raise_for_status()
+
+notify("Backup finished: 42 files saved")
+@try
+Write `summary(results)`. `results` is a list of dictionaries with `task` and `ok`. If everything worked, return `"All 3 tasks finished"`. If not, return `"Failed: "` and the failed task names joined with commas.
+@start
+def summary(results):
+    return ""
+
+print(summary([{"task": "backup", "ok": True}, {"task": "report", "ok": False}]))
+@check
+f = ns.get("summary")
+assert f([{"task": "a", "ok": True}] * 3) == "All 3 tasks finished", "When all are ok, return All 3 tasks finished (with the real number)"
+assert f([{"task": "backup", "ok": False}, {"task": "x", "ok": True}, {"task": "report", "ok": False}]) == "Failed: backup, report", "List the failed tasks like this: Failed: backup, report"
+@sol
+def summary(results):
+    failed = [r["task"] for r in results if not r["ok"]]
+    if failed:
+        return "Failed: " + ", ".join(failed)
+    return f"All {len(results)} tasks finished"
+
+print(summary([{"task": "backup", "ok": True}, {"task": "report", "ok": False}]))
+@quiz
+Q: What is a webhook?
+* A private web address you can post data to
+- A type of virus
+- A browser extension
+= Send a message to that address and it appears in the app.
+Q: Which event deserves a phone alert?
+- Every file that was copied
+* The nightly backup failed
+- The script started
+= Alert people when they need to do something.
+
+@lesson py-8-3
+title: Running scripts on a schedule
+video: ic4lUiDTbVI | Schedule Python Scripts in Windows | Vincent Stevenson
+video2: QZJ1drMQz1A | Linux/Mac Tutorial: Cron Jobs - How to Schedule Commands with crontab | Corey Schafer
+goal: Make a script run every morning without you.
+@notes
+Your operating system has a scheduler built in. Use it, because it still works after a restart. The first video is for Windows, the second is for Mac and Linux.
+
+**Windows:** open Task Scheduler and choose Create Basic Task. For "Program", give the full path to `.venv\Scripts\python.exe`. For "Arguments", give your script's name. For "Start in", give the project folder.
+
+**Mac and Linux:** run `crontab -e` and add a line. The five fields are minute, hour, day of the month, month and day of the week. `0 8 * * 1-5` means 8:00 on weekdays.
+
+Most "it works when I run it, but not on a schedule" problems have two causes:
+- **The wrong folder.** Use `Path(__file__).parent` to find files next to your script.
+- **The wrong Python.** Point to the one inside `.venv`.
+
+Also, the computer has to be switched on and awake. In Module 10 you will run scripts in the cloud instead.
+@code bash | Mac or Linux: a line for crontab -e
+# minute hour day month weekday  command
+0 8 * * 1-5 cd /Users/ada/morning && .venv/bin/python brief.py >> log.txt 2>&1
+@code2 python | Paths that work from anywhere
+from pathlib import Path
+
+HERE = Path(__file__).parent
+settings_file = HERE / "settings.json"
+@do
+- Write a script that adds the current time to `runs.txt`, next to the script itself
+- Schedule it to run every five minutes
+- Wait fifteen minutes and check `runs.txt`
+- Change it to run once a day at 8:00
+- Remove the schedule when you have finished
+@quiz
+Q: What does 30 9 * * 1 mean in cron?
+- Every 30 minutes
+* 9:30 every Monday
+- 9 January at 9:30
+= Minute 30, hour 9, any day, any month, weekday 1 (Monday).
+Q: The script works by hand but not on a schedule. What should you check first?
+* The folder it runs in, and which Python it uses
+- Your screen brightness
+- Whether the code is too long
+= Scheduled scripts often start in a different folder, with a different Python.
+
+@lesson py-8-4
+title: Logging: a diary for your scripts
+video: -ARI4Cz-awo | Python Tutorial: Logging Basics - Logging to Files, Setting Levels, and Formatting | Corey Schafer
+goal: Know what a script did while you were asleep.
+@notes
+When a script runs at 3 am, nobody sees what it prints. **Logging** writes messages to a file, with the time and how serious each one is.
+
+The levels, from quiet to loud:
+- `DEBUG` small details for fixing bugs
+- `INFO` normal progress
+- `WARNING` odd, but the script carried on
+- `ERROR` something failed
+
+Inside an `except` block, use `logging.exception("...")`. It saves the full traceback, which is what you need the next morning.
+
+Wrap your main function so that **any** crash is logged *and* you get an alert. Never write passwords or customer details in a log.
+@code python | A solid pattern to reuse
+import logging
+
+logging.basicConfig(
+    filename="job.log",
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+    force=True,
+)
+
+def main():
+    logging.info("Started")
+    logging.warning("2 rows had no email")
+    raise ValueError("Report file is empty")
+
+try:
+    main()
+    logging.info("Finished")
+except Exception:
+    logging.exception("Job failed")
+
+print(open("job.log").read())
+@try
+Read `job.log` and count how many lines there are for each level. Store the result in `levels`, like `{"INFO": 2}`.
+@tfiles
+job.log
+08:00 INFO Started
+08:01 WARNING Row 7 has no email
+08:02 ERROR Could not save
+08:03 WARNING Row 9 has no email
+08:04 INFO Finished
+@start
+levels = {}
+with open("job.log", encoding="utf-8") as f:
+    for line in f:
+        parts = line.split()
+
+print(levels)
+@check
+assert ns.get("levels") == {"INFO": 2, "WARNING": 2, "ERROR": 1}, "levels should be {'INFO': 2, 'WARNING': 2, 'ERROR': 1}. The level is parts[1]"
+@sol
+levels = {}
+with open("job.log", encoding="utf-8") as f:
+    for line in f:
+        parts = line.split()
+        level = parts[1]
+        levels[level] = levels.get(level, 0) + 1
+
+print(levels)
+@quiz
+Q: Which call saves the full traceback?
+- logging.info
+- print
+* logging.exception
+= Use it inside an except block.
+Q: One row had no email, but the job continued. Which level fits?
+- ERROR
+* WARNING
+- DEBUG
+= A warning says: this was odd, but I carried on.
+
+@project py-8
+title: Morning briefing bot
+time: 4 to 6 hours
+brief: At 7:30 each morning your phone buzzes with the weather, today's tasks and a headline or two. Nobody pressed a button.
+@steps
+- Write one function for each section: weather from Open-Meteo, tasks from a CSV, headlines from an RSS feed or an API
+- If a section fails, log it, show "not available" and carry on
+- Join the sections into one short message
+- Send it by Telegram or email, with secrets in `.env`
+- Log the start, the finish and every error to a file
+- Schedule it, and leave it running for three days
+@start
+# brief.py
+import logging
+from pathlib import Path
+
+HERE = Path(__file__).parent
+logging.basicConfig(filename=HERE / "brief.log", level=logging.INFO,
+                    format="%(asctime)s %(levelname)s %(message)s")
+
+def weather():
+    return "..."
+
+def tasks():
+    return "..."
+
+SECTIONS = {"Weather": weather, "Tasks": tasks}
+
+def build():
+    parts = []
+    for title, function in SECTIONS.items():
+        try:
+            parts.append(f"{title}: {function()}")
+        except Exception:
+            logging.exception("%s failed", title)
+            parts.append(f"{title}: not available")
+    return "\n".join(parts)
+
+if __name__ == "__main__":
+    print(build())
+@done
+- It has arrived by itself on three mornings in a row
+- Turning off your internet produces a log entry, not a crash
+- There are no secrets in the code
+- Adding a new section means writing one function and one line
+@stretch
+- Send a different message at the weekend
+- Send an alert if the bot has not run for 24 hours
+
+@module py-9 | Advanced | Professional habits
+blurb: Organise bigger programs, test them, store data and keep every version.
+
+@lesson py-9-1
+title: Classes and objects
+video: ZDa-Z5JzLYM | Python OOP Tutorial 1: Classes and Instances | Corey Schafer
+goal: Bundle data and the actions on it into one thing.
+@notes
+So far you have kept data in dictionaries and actions in functions. When several functions always need the same data, a **class** keeps them together.
+
+A class is a **blueprint**. An **object** is one thing built from it. `__init__` runs when you create one, and `self` means "this particular object".
+
+For classes that mostly hold data, use a **dataclass**. It writes `__init__` for you.
+
+You do not need classes for everything. A script with a few functions is often better. Use a class when you have **several similar things**, each with its own state, such as many invoices or several accounts.
+@code python | An invoice that knows its own rules
+from dataclasses import dataclass
+from datetime import date
+
+@dataclass
+class Invoice:
+    client: str
+    amount: float
+    due: date
+    paid: bool = False
+
+    def days_late(self, today):
+        if self.paid:
+            return 0
+        return max(0, (today - self.due).days)
+
+    def total(self, today):
+        fee = 0.05 if self.days_late(today) > 30 else 0
+        return round(self.amount * (1 + fee), 2)
+
+bill = Invoice("Ada", 200, date(2026, 5, 1))
+print(bill)
+print(bill.days_late(date(2026, 6, 10)), bill.total(date(2026, 6, 10)))
+@try
+Make a class called `Task` with a `title` and `done` (which starts as `False`). Add a method `finish()` that sets `done` to `True`, and a method `label()` that returns `"[x] title"` or `"[ ] title"`.
+@start
+class Task:
+    pass
+
+t = Task("Send report")
+print(t.label())
+t.finish()
+print(t.label())
+@check
+T = ns.get("Task")
+a, b = T("Send report"), T("Call Ada")
+assert a.done is False, "A new Task should have done = False"
+assert a.label() == "[ ] Send report", "label() should return '[ ] Send report' at first"
+a.finish()
+assert a.done is True and a.label() == "[x] Send report", "After finish(), label() should return '[x] Send report'"
+assert b.done is False, "Finishing one task must not finish the others"
+@sol
+class Task:
+    def __init__(self, title):
+        self.title = title
+        self.done = False
+
+    def finish(self):
+        self.done = True
+
+    def label(self):
+        mark = "x" if self.done else " "
+        return f"[{mark}] {self.title}"
+
+t = Task("Send report")
+print(t.label())
+t.finish()
+print(t.label())
+@quiz
+Q: What is self?
+- The name of the class
+* The particular object the method is working on
+- A password
+= bill.total() works on bill, so inside the method self is bill.
+Q: When is a class a good idea?
+- In every script
+* When you have several similar things, each with its own data
+- Only in games
+= Simple scripts are often clearer with plain functions.
+
+@lesson py-9-2
+title: Command-line tools with argparse
+video: FbEJN8FsJ9U | Argparse Basics - How I run my scripts via the Command Line | John Watson Rooney
+video2: cdblJqEUDNo | Python Tutorial - Argparse | Johnny Metz
+goal: Give your script options, so nobody has to edit the code.
+@notes
+Changing a variable at the top of the file works for you, but not for a colleague or a scheduler. With `argparse`, people pass choices when they start the script:
+
+`python organise.py Downloads --days 30 --dry-run`
+
+- A name without dashes is **required**: `parser.add_argument("folder")`
+- A name with `--` is **optional**, and can have a default and a type
+- `action="store_true"` makes an on/off switch
+
+You get a help page for free: `python organise.py --help`.
+@code python | Try it with different arguments
+import argparse
+
+parser = argparse.ArgumentParser(description="Tidy up a folder")
+parser.add_argument("folder", help="the folder to tidy")
+parser.add_argument("--days", type=int, default=30, help="only files older than this")
+parser.add_argument("--dry-run", action="store_true", help="show the plan only")
+
+# In a real script, write parser.parse_args() with nothing inside
+args = parser.parse_args(["Downloads", "--days", "7", "--dry-run"])
+
+print(args.folder, args.days, args.dry_run)
+@try
+Write `make_parser()`. It returns a parser with a required `file`, an optional `--limit` (a whole number, default 10) and a switch called `--verbose`.
+@start
+import argparse
+
+def make_parser():
+    parser = argparse.ArgumentParser()
+    return parser
+
+print(make_parser().parse_args([]))
+@check
+p = ns["make_parser"]()
+try:
+    a = p.parse_args(["data.csv"])
+    b = p.parse_args(["data.csv", "--limit", "3", "--verbose"])
+except SystemExit:
+    raise AssertionError("The parser should accept: data.csv --limit 3 --verbose")
+assert a.file == "data.csv" and a.limit == 10 and a.verbose is False, "Check the defaults: limit is 10 and verbose is off"
+assert b.limit == 3 and b.verbose is True, "--limit should become a whole number, and --verbose should be a switch"
+@sol
+import argparse
+
+def make_parser():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("file")
+    parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--verbose", action="store_true")
+    return parser
+
+print(make_parser().parse_args(["data.csv"]))
+@quiz
+Q: What does action="store_true" do?
+- Saves the word true to a file
+* Makes an on/off switch that is off unless you include it
+- Makes the argument required
+= Perfect for options like --dry-run.
+Q: How does a user find out what your script accepts?
+* By running it with --help
+- By reading all your code
+- They cannot
+= argparse builds the help page from your descriptions.
+
+@lesson py-9-3
+title: Git and GitHub
+video: RGOj5yH7evk | Git and GitHub for Beginners - Crash Course | freeCodeCamp.org
+goal: Save every version of your work, and back it up online.
+@notes
+**Git** saves snapshots of your project, so you can always go back. **GitHub** is a website that stores a copy online, shows it to others and can even run it for you.
+
+The daily routine is three commands:
+1. `git add .` chooses what to save
+2. `git commit -m "Add dry run"` saves the snapshot with a note
+3. `git push` sends it to GitHub
+
+Write notes that say what changed: "Handle empty files" is useful, "update" is not.
+
+**Before your first commit, create `.gitignore`.** Without it you may upload your secrets.
+
+A tidy GitHub page is also your **portfolio**. Give each project a README that says what it does, how to run it and what you learned.
+@code bash | Start a project
+git init
+printf ".env\n.venv/\n__pycache__/\n" > .gitignore
+
+git add .
+git commit -m "First version of the organiser"
+
+# Create an empty repository on github.com, then copy its address
+git remote add origin https://github.com/YOUR-NAME/organiser.git
+git branch -M main
+git push -u origin main
+@do
+- Install Git and create a free GitHub account
+- Put your Downloads organiser on GitHub, with a `.gitignore`
+- Write a README with a one-line description and how to run it
+- Make a change, commit it and push it. Then look at the history on GitHub
+- Check that `.env` is **not** on the page
+@quiz
+Q: What is a commit?
+- A backup of your whole computer
+* A saved snapshot of your project with a note
+- A comment in your code
+= You can go back to any commit later.
+Q: What should you create before your first commit?
+* A .gitignore file
+- A logo
+- A second account
+= It stops secrets and junk files from being uploaded.
+
+@lesson py-9-4
+title: Testing with pytest
+video: cHYq1MRoyI0 | Pytest Tutorial - How to Test Python Code | freeCodeCamp.org
+video2: YbpKMIUjvK8 | How To Write Unit Tests in Python • Pytest Tutorial | pixegami
+goal: Change code without fear of breaking it.
+@notes
+A **test** is a small function that checks your code still does what you expect. Once you have tests, you can improve anything and know within seconds if you broke it.
+
+Install it with `pip install pytest`. Put tests in a file whose name starts with `test_`, in functions that start with `test_`. Each one uses `assert`. Then type `pytest`.
+
+What to test:
+- **The normal case**
+- **The edges:** empty text, zero, one item
+- **The bad input** that broke it last time
+
+When you find a bug, write a test that shows it **first**, then fix it. That bug can never sneak back.
+
+The "Check my answer" button in this school works the same way.
+@code python | test_cleaners.py
+import pytest
+
+def to_money(text):
+    try:
+        return float(text.replace("$", "").replace(",", ""))
+    except ValueError:
+        return None
+
+@pytest.mark.parametrize("text, expected", [
+    ("$1,200.50", 1200.5),
+    ("7", 7.0),
+    ("", None),
+    ("free", None),
+])
+def test_to_money(text, expected):
+    assert to_money(text) == expected
+@try
+`split_name` has a bug with single names. Fix the function, and write a test function called `test_single_name` that checks `split_name("Ada")` returns `("Ada", "")`.
+@start
+def split_name(full):
+    first, last = full.split(" ")
+    return (first, last)
+
+def test_full_name():
+    assert split_name("Ada Lovelace") == ("Ada", "Lovelace")
+
+test_full_name()
+print("Tests passed")
+@check
+f = ns.get("split_name")
+try:
+    ok = f("Ada") == ("Ada", "")
+except ValueError:
+    ok = False
+assert ok, "split_name('Ada') should return ('Ada', '')"
+assert f("Ada Lovelace") == ("Ada", "Lovelace"), "Full names should still work"
+t = ns.get("test_single_name")
+assert callable(t), "Write a function called test_single_name"
+t()
+assert "assert" in source.split("def test_single_name")[1], "Your test should use assert"
+@sol
+def split_name(full):
+    first, _, last = full.partition(" ")
+    return (first, last)
+
+def test_full_name():
+    assert split_name("Ada Lovelace") == ("Ada", "Lovelace")
+
+def test_single_name():
+    assert split_name("Ada") == ("Ada", "")
+
+test_full_name()
+test_single_name()
+print("Tests passed")
+@quiz
+Q: You find a bug. What is the best first step?
+- Fix it and move on
+* Write a test that shows the bug, then fix it
+- Rewrite the whole program
+= The test proves it is fixed, and keeps it fixed.
+Q: How does pytest find your tests?
+* By names that start with test_
+- You have to list them in a file
+- It runs every function
+= Both the file name and the function name should start with test_.
+
+@lesson py-9-5
+title: Storing data in a database with SQLite
+video: pd-0G0MigUA | Python SQLite Tutorial: Complete Overview - Creating a Database, Table, and Running Queries | Corey Schafer
+goal: Save and search data that has outgrown a CSV.
+@notes
+A CSV is fine until you need to update one row, avoid duplicates or search quickly. **SQLite** is a complete database in a single file, and it comes with Python.
+
+You talk to it in **SQL**. Four commands do most of the work: `INSERT`, `SELECT`, `UPDATE` and `DELETE`.
+
+Two rules matter a lot:
+- **Always use `?` for values.** Never build SQL with f-strings. If you do, someone can type SQL into your form and damage your data. This is called SQL injection.
+- **Use `with connection:`**, so your changes are saved together, or not at all if there is an error.
+
+Mark a column `UNIQUE` and the database will refuse duplicates. Then running a script twice does no harm.
+@code python | Run this on your computer
+import sqlite3
+
+db = sqlite3.connect("clients.db")
+db.row_factory = sqlite3.Row          # lets you write row["name"]
+
+with db:
+    db.execute("""CREATE TABLE IF NOT EXISTS clients (
+        id INTEGER PRIMARY KEY, name TEXT, email TEXT UNIQUE, spent REAL DEFAULT 0)""")
+    db.execute("INSERT OR IGNORE INTO clients (name, email) VALUES (?, ?)",
+               ("Ada", "ada@example.com"))
+    db.execute("UPDATE clients SET spent = spent + ? WHERE email = ?",
+               (50, "ada@example.com"))
+
+for row in db.execute("SELECT * FROM clients ORDER BY spent DESC"):
+    print(row["name"], row["spent"])
+db.close()
+@do
+- Run the example three times. Notice there is still only one Ada
+- Load one of your CSV files into a table with `executemany`
+- Write a query that finds everyone who spent more than 100
+- Open the file with the free app "DB Browser for SQLite" to see the table
+@quiz
+Q: Why use ? instead of an f-string in SQL?
+- It is shorter
+* It stops people from breaking in through your input
+- SQLite cannot read text
+= Values passed with ? are never treated as SQL commands.
+Q: What does UNIQUE on the email column do?
+- Sorts the emails
+* Refuses a second row with the same email
+- Encrypts the emails
+= The database protects you from duplicates by itself.
+
+@project py-9
+title: Client tracker command-line tool
+time: 6 to 8 hours
+brief: Build a small customer system you control from the terminal: add clients, record payments and list who owes money. It needs a database, tests and a GitHub page.
+@steps
+- Design two tables, `clients` and `payments`
+- Write functions to add a client, record a payment and list the balances
+- Add commands with argparse: `add`, `pay`, `list` and `export`
+- Make `export` write an Excel or CSV file
+- Write at least six pytest tests, using a temporary database
+- Put it on GitHub with a README and a `.gitignore`
+@start
+# tracker.py
+import argparse
+import sqlite3
+
+def connect(path="tracker.db"):
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY, name TEXT, email TEXT UNIQUE)")
+    return db
+
+def add_client(db, name, email):
+    with db:
+        db.execute("INSERT INTO clients (name, email) VALUES (?, ?)", (name, email))
+
+def main():
+    parser = argparse.ArgumentParser(description="Track clients and payments")
+    commands = parser.add_subparsers(dest="command", required=True)
+    add = commands.add_parser("add")
+    add.add_argument("name")
+    add.add_argument("email")
+    args = parser.parse_args()
+    db = connect()
+    if args.command == "add":
+        add_client(db, args.name, args.email)
+        print("Added", args.name)
+
+if __name__ == "__main__":
+    main()
+@done
+- `--help` explains every command
+- Adding the same email twice gives a clear message, not a traceback
+- All tests pass
+- Someone else can install and run it using only your README
+@stretch
+- Add `remind`, which writes a reminder for each client who owes money
+- Show the totals for each month
+
+@module py-10 | Advanced | Into the cloud, and your final project
+blurb: Run scripts without your own computer, and plan something big.
+
+@lesson py-10-1
+title: Running scripts in the cloud with GitHub Actions
+video: PaGp7Vi5gfM | Schedule Python Scripts with GitHub Actions FOR FREE | Patrick Loeber
+goal: Run a script every day, even when your laptop is closed.
+@notes
+**GitHub Actions** starts a fresh computer in the cloud, runs your script and switches it off again. Public repositories can use it free, and private ones get a monthly allowance.
+
+You describe the job in a file at `.github/workflows/daily.yml`. It says **when** to run and **what** to do.
+
+Things to know:
+- Times are in **UTC**, and a run can start a few minutes late.
+- Add your keys under Settings, Secrets and variables, Actions. Never put them in the file.
+- The computer is wiped after each run. To keep results, commit them back, send them somewhere or upload them.
+- Add `workflow_dispatch`, which gives you a button to run it by hand while testing.
+@code yaml | .github/workflows/daily.yml
+name: Morning brief
+on:
+  schedule:
+    - cron: "30 6 * * *"      # 06:30 UTC every day
+  workflow_dispatch:          # a button for testing
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python brief.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+@do
+- Push your morning briefing bot to GitHub
+- Add your secrets in the repository settings
+- Create the workflow file and start it with the Run workflow button
+- Read the log of the run, step by step
+- Check the next morning that it ran by itself
+@quiz
+Q: Where do your API keys go?
+- In the workflow file
+* In the repository's Actions secrets
+- In the README
+= The workflow then reads them with ${{ secrets.NAME }}.
+Q: Your script saves results.csv in the cloud, but you cannot find it later. Why?
+* The cloud computer is wiped after every run
+- GitHub deletes CSV files
+- The file is in your Downloads folder
+= Commit it back, upload it as an artifact or send it somewhere.
+
+@lesson py-10-2
+title: Planning a bigger automation
+video: mJZ7XPv-Eoo | Before You Automate, You Have to Document It First | Tango
+video2: PXMJ6FS7llk | Automate with Python - Full Course for Beginners | freeCodeCamp.org
+goal: Turn a vague idea into a plan you can build.
+@notes
+Experienced people spend time on the plan because changing a plan is cheap. Before you write code, answer these on one page:
+1. **What happens today?** Write down each step a person takes.
+2. **What starts it, and what does "finished" look like?**
+3. **What can go wrong?** Missing file, no internet, strange data.
+4. **Who needs to know** when it works, and when it fails?
+5. **What is it worth?** Minutes saved, times the number of runs.
+
+Build a thin version of the **whole** thing first: one file in, one message out. Then improve each part.
+
+Make each step safe to repeat. If the job stops halfway, you should be able to run it again without sending two emails or adding rows twice.
+
+Keep this shape: **collect, clean, decide, deliver, record.** Nearly every automation has these five parts.
+@code python | Is it worth automating?
+def payback(minutes_each, runs_per_month, build_hours):
+    hours_saved = minutes_each * runs_per_month / 60
+    return hours_saved, build_hours / hours_saved
+
+saved, months = payback(minutes_each=25, runs_per_month=22, build_hours=12)
+print(f"Saves {saved:.1f} hours a month, and pays for itself in {months:.1f} months")
+@try
+Make a job safe to repeat. Write `new_items(items, done)`, which returns only the items that are not in `done` yet, in the same order and with no duplicates.
+@start
+def new_items(items, done):
+    return items
+
+print(new_items(["a", "b", "b", "c"], ["a"]))
+@check
+f = ns.get("new_items")
+assert f(["a", "b", "b", "c"], ["a"]) == ["b", "c"], "new_items(['a','b','b','c'], ['a']) should return ['b', 'c']"
+assert f([], ["a"]) == [], "An empty list should give an empty list"
+assert f(["z", "y"], []) == ["z", "y"], "Keep the original order"
+@sol
+def new_items(items, done):
+    seen = set(done)
+    result = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            result.append(item)
+    return result
+
+print(new_items(["a", "b", "b", "c"], ["a"]))
+@quiz
+Q: What should you build first?
+- The most difficult part, perfectly
+* A thin version of the whole process
+- The logo
+= You learn quickly whether the idea works, and always have something that runs.
+Q: What does "safe to repeat" mean?
+* Running it twice does not cause double results
+- It never has errors
+- It runs every hour
+= Keep a record of what is already done and skip it.
+
+@project py-10
+title: Final project: automate a real process
+time: 2 to 4 weeks
+brief: Choose a real job that someone does by hand, ideally a person you know. Plan it, build it, test it, run it in the cloud and hand it over. This is the project to show employers and clients.
+@steps
+- Interview the person who does the job, and write down every step
+- Write a one-page plan: trigger, inputs, outputs, risks and time saved
+- Build a thin version of the whole process in the first few days
+- Use at least four of these: files, Excel, PDFs, an API, scraping, email or alerts, a database
+- Add logging, error alerts, a dry run and at least eight tests
+- Run it on a schedule for one full week and keep a list of what broke
+- Write a README, and record a two-minute video showing it working
+@start
+# Project plan
+#
+# The job today:        (who does it, how often, how long it takes)
+# It starts when:
+# It is finished when:
+# Inputs:
+# Outputs:
+# What could go wrong:
+# Who gets told, and how:
+# Time saved each month:
+#
+# Structure
+#   main.py       runs the five stages
+#   collect.py    gets the data
+#   clean.py      fixes and checks it
+#   decide.py     the rules
+#   deliver.py    reports, emails, alerts
+#   record.py     database and logs
+#   tests/
+@done
+- It ran by itself for a week, and you can show the log
+- The person who used to do the job has used it and given feedback
+- Every failure produces a clear alert
+- A stranger could set it up from the README
+- You can say how many hours a month it saves
+@stretch
+- Offer it to a second person and see what has to change
+- Add one AI step from the other course, such as sorting messages or writing summaries
