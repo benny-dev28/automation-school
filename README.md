@@ -1,4 +1,6 @@
-# Automation School
+# Automation School has moved
+
+The school is now at https://aiautomationschool.github.io, and its code is in https://github.com/aiautomationschool/aiautomationschool.github.io. This old copy only sends people there. Make changes in the new repository.
 
 Two courses for complete beginners, on one website: **Python for automation** (40 lessons, 10 projects) and **AI automation** (38 lessons, 9 projects, with a module on freelancing). Every lesson has a video, short notes, practice and a quiz. Python exercises run and are checked in the browser.
 

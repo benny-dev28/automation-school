@@ -3,6 +3,16 @@
 <head>
 <meta charset="utf-8">
 <title>Automation School</title>
+<link rel="canonical" href="https://aiautomationschool.github.io/">
+<script>
+// The school has moved. Send people on, to the same lesson. If this browser still holds work that has not
+// reached the learner's account, stay here so that it can be saved first. The next visit then moves on.
+{
+  let unsent = false;
+  try { unsent = Object.keys(JSON.parse(localStorage.getItem('automation-school'))?.queue || {}).length > 0; } catch {}
+  if (!unsent) location.replace('https://aiautomationschool.github.io/' + location.hash);
+}
+</script>
 <meta name="description" content="Two free courses for complete beginners: Python for automation and AI automation. Sign in with Google, watch a video, practise on the page, then build a project for every module.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
