@@ -1,6 +1,6 @@
 # Automation School
 
-Two courses for complete beginners, on one website: **Python for automation** (40 lessons, 10 projects) and **AI automation** (32 lessons, 8 projects). Every lesson has a video, short notes, practice and a quiz. Python exercises run and are checked in the browser.
+Two courses for complete beginners, on one website: **Python for automation** (40 lessons, 10 projects) and **AI automation** (38 lessons, 9 projects, with a module on freelancing). Every lesson has a video, short notes, practice and a quiz. Python exercises run and are checked in the browser.
 
 ## Change a lesson
 

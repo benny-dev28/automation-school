@@ -119,8 +119,8 @@ function plan() { return doc('settings').order || 'py-first'; }
 function route() {                            // the order in which to study everything
   const py = flat('py'), ai = flat('ai');
   const mods = (c, a, b) => courses[c].modules.slice(a, b).flatMap(m => [...m.lessons, m.project]);
-  if (plan() === 'mix') return [...mods('py', 0, 3), ...mods('ai', 0, 2), ...mods('py', 3, 7), ...mods('ai', 2, 5), ...mods('py', 7, 10), ...mods('ai', 5, 8)];
-  if (plan() === 'ai-first') return [...mods('ai', 0, 3), ...py, ...mods('ai', 3, 8)];
+  if (plan() === 'mix') return [...mods('py', 0, 3), ...mods('ai', 0, 3), ...mods('py', 3, 5), ...mods('ai', 8), ...mods('py', 5, 8), ...mods('ai', 3, 4), ...mods('py', 8), ...mods('ai', 4, 8)];   // small paid jobs become possible early, so freelancing comes fourth
+  if (plan() === 'ai-first') return [...mods('ai', 0, 3), ...py, ...mods('ai', 3)];
   return [...py, ...ai];
 }
 const upNext = () => route().filter(x => !isDone(x.id));
@@ -161,7 +161,7 @@ function home() {
     ${next ? `<a class="btn main" href="#${next.id}">${started ? 'Continue' : 'Start'}: ${esc(next.title)}</a>` : '<a class="btn main" href="#report">You finished! See your certificates</a>'}
     </div><div class="books">${book('py')}${book('ai')}${pencil}</div></div></section>
   <section class="band plan"><h2>Your study plan</h2>
-    <div class="two" style="margin-top:18px;gap:18px 32px"><p style="margin:0"><label for="set-order">Which course first?</label>${pick('set-order', [['py-first', 'Python first, then AI (best for most beginners)'], ['mix', 'Both together, taking turns'], ['ai-first', 'AI basics first, then Python']], plan())}</p>
+    <div class="two" style="margin-top:18px;gap:18px 32px"><p style="margin:0"><label for="set-order">Which course first?</label>${pick('set-order', [['py-first', 'Python first, then AI (best for most beginners)'], ['mix', 'Both together (best for freelancing)'], ['ai-first', 'AI basics first, then Python']], plan())}</p>
     <p style="margin:0"><label for="set-pace">How many lessons or projects each week?</label>${pick('set-pace', [[2, '2, gentle'], [4, '4, steady'], [6, '6, quick'], [10, '10, full time']], pace)}</p></div>
     ${next ? `<div class="week">${todo.slice(0, pace).map(x => `<a class="${x.course}" href="#${x.id}"><span>${esc(place(x))}</span>${esc(x.title)}</a>`).join('')}</div>
     <p style="margin:18px 0 0">That is this week. At this pace you finish everything around <strong>${end.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</strong>. Final projects may need extra weeks.</p>` : ''}</section>
@@ -176,7 +176,7 @@ function coursePage(c) {
   const next = flat(c).find(x => !isDone(x.id));
   return `<div class="${c}">${strip(c, '<a href="#home">Home</a>', courses[c].title, courses[c].blurb, `<div class="bar"><b data-bar="${c}"></b></div><small style="color:#fff"><span data-count="${c}"></span> done</small>`)}
   <section class="band">${next ? `<p><a class="btn tint" href="#${next.id}">Next: ${esc(next.title)}</a></p>` : ''}
-  ${c === 'ai' ? '<p>Modules 1 to 3 need no coding. Before Module 4, finish Modules 1 to 3 of the Python course and its lesson on keeping keys secret.</p>' : ''}
+  ${c === 'ai' ? '<p>Modules 1 to 3 need no coding. Before Module 4, finish Modules 1 to 3 of the Python course and its lesson on keeping keys secret. Module 9 is about freelancing, and you can start it any time after Module 3.</p>' : ''}
   ${courses[c].modules.map(m => `<div class="two" id="mod-${m.id}" style="padding:34px 0;border-top:2px solid var(--line);margin-top:20px;scroll-margin-top:70px"><div><p style="color:var(--ct);font-weight:700;margin:0 0 6px">Module ${m.n}, ${m.level.toLowerCase()}</p><h2>${esc(m.title)}</h2><p style="margin-top:10px">${esc(m.blurb)}</p><p><strong>Project: ${esc(m.project.title)}.</strong> ${esc(m.project.brief)}</p></div><nav class="side" style="position:static;max-height:none">${list(m)}</nav></div>`).join('')}</section></div>`;
 }
 const list = (m, here) => `<ol>${[...m.lessons, m.project].map(x => `<li><a href="#${x.id}"${x.id === here ? ' aria-current="page"' : ''}><span class="tick" data-tick="${x.id}"></span><span>${x === m.project ? 'Project: ' : ''}${esc(x.title)}</span></a></li>`).join('')}</ol>`;

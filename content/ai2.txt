@@ -1219,3 +1219,409 @@ brief: Find a small business, charity, club or team with a real problem. Build a
 @stretch
 - Write a case study with the problem, what you built and the results
 - Offer a second organisation the same solution, and note what you had to change
+
+@module ai-9 | Freelance | Working for yourself
+blurb: Turn your skills into a service: choose an offer, find clients, set prices, agree the work and keep people happy. You can start this after Module 3.
+
+@lesson ai-9-1
+title: Choosing what to sell, and to whom
+video: oL53lgvYI2E | 8 AI Automations You Can Sell TODAY (Clients Actually Want These) | Jono Catliff
+video2: D34sAzRiZmA | How to Sell AI Automation Services in 2026 (Step by Step Guide) | Hostinger Academy
+goal: Describe your service in one clear sentence.
+@notes
+Business owners do not buy "automation" or "AI". They buy **a problem that goes away**: enquiries nobody answers, invoices typed in by hand, reports that eat a whole Monday.
+
+Start with one **offer** for one **type of customer**. It feels small, but it helps you in three ways:
+- People understand at once whether it is for them.
+- You solve nearly the same problem each time, so you get faster.
+- Happy clients know others just like them.
+
+Choose customers you can already reach: a trade you have worked in, or businesses that friends and family run.
+
+Write your offer like this: **I help** [who] **to** [result] **without** [pain].
+
+A good first offer is small, useful within two weeks and safe if something goes wrong. Three projects from this school fit well: the lead assistant, the monthly report and the invoice processor.
+
+**A warning about videos on this subject:** many promise large incomes. Treat those numbers as advertising. Use the ideas, and test them with real people.
+@lab
+Replace the parts in capitals, then let the AI question your offer the way a busy owner would. Rewrite it until the answer to each question is easy.
+---
+You are the busy owner of a small business: TYPE OF BUSINESS. You do not know or care about technology.
+
+A freelancer says to you: "I help WHO to RESULT without PAIN."
+
+1. In your own words, what do you think they would do for you?
+2. What sounds unclear or hard to believe?
+3. Which three questions would you ask before paying?
+4. Suggest one clearer version of the sentence, using everyday words.
+@quiz
+Q: Which offer is clearest?
+- I build AI solutions with n8n and Python
+* I help dentists fill cancelled appointments without extra phone calls
+- I do any kind of automation for anyone
+= It names the customer, the result and the pain that goes away.
+Q: Why start with one type of customer?
+* You solve similar problems, get faster and get recommended
+- The law requires it
+- Other customers do not pay
+= You can always widen your offer later.
+
+@lesson ai-9-2
+title: Finding your first clients
+video: VQSphy5GadE | Freelancing 101: How to Land Your FIRST Freelance Client | Freelance with Coach Z
+video2: KR1WYQEehwc | Beginners Guide to Freelancing | Jesse Showalter
+goal: Start real conversations every week.
+@notes
+Your first client will probably come from **someone who already knows you**, not from a website. Try these in order:
+1. **People you know.** Tell 20 people what you do now, in one sentence. Ask who they know with that problem. Do not ask them to buy.
+2. **Local businesses.** Visit, call or write to them about one thing you noticed: "I sent a question through your website on Monday and have not heard back."
+3. **Communities.** Answer questions where your customers spend time. Be useful for a few weeks before you offer anything.
+4. **Freelance sites** such as Upwork. There is a lot of competition, so apply only for small jobs that match your offer exactly.
+
+A good first message is short: something true about **them**, the problem, how you can help and one easy question. No long story about yourself.
+
+Most people will not reply, and that is normal. **Follow up politely** after a few days, two times at most. If someone says no, thank them and stop.
+
+Follow the rules on contacting people. In many countries, sending unwanted marketing messages in bulk is illegal.
+
+Keep a simple list: who, when, what happened and what comes next. It beats any clever trick.
+@code python | Who should I contact today?
+from datetime import date
+
+leads = [
+    {"name": "Bright Dental", "last": date(2026, 6, 1), "sent": 1, "status": "waiting"},
+    {"name": "Rose Cafe", "last": date(2026, 6, 6), "sent": 1, "status": "waiting"},
+    {"name": "Hill Garage", "last": date(2026, 5, 20), "sent": 3, "status": "waiting"},
+    {"name": "Oak Salon", "last": date(2026, 6, 2), "sent": 2, "status": "no"},
+]
+today = date(2026, 6, 8)
+
+for lead in leads:
+    days = (today - lead["last"]).days
+    if lead["status"] == "waiting" and days >= 5 and lead["sent"] < 3:
+        print(f"Follow up with {lead['name']}: {days} days since your last message")
+@try
+Write `summary(leads)`. Each lead has a `status`: `"waiting"`, `"call"`, `"client"` or `"no"`. Return a dictionary with `contacted` (all leads), `calls` (those with status `"call"` or `"client"`) and `clients`.
+@start
+def summary(leads):
+    return {"contacted": 0, "calls": 0, "clients": 0}
+
+print(summary([{"status": "waiting"}, {"status": "call"}, {"status": "client"}, {"status": "no"}]))
+@check
+f = ns.get("summary")
+got = f([{"status": "waiting"}, {"status": "call"}, {"status": "client"}, {"status": "no"}])
+assert got == {"contacted": 4, "calls": 2, "clients": 1}, "For these four leads: contacted 4, calls 2 (a client also had a call), clients 1"
+assert f([]) == {"contacted": 0, "calls": 0, "clients": 0}, "An empty list should give zeros"
+@sol
+def summary(leads):
+    statuses = [lead["status"] for lead in leads]
+    clients = statuses.count("client")
+    return {"contacted": len(leads), "calls": statuses.count("call") + clients, "clients": clients}
+
+print(summary([{"status": "waiting"}, {"status": "call"}, {"status": "client"}, {"status": "no"}]))
+@quiz
+Q: Where do most first clients come from?
+* People you know, and the people they know
+- Expensive advertising
+- Winning a competition
+= They already trust you a little, which is the hardest part.
+Q: Which first message is best?
+- A long email about your training and tools
+* A short note about something true in their business, with one easy question
+- "Do you need any automation?"
+= It shows you looked, and it is easy to answer.
+
+@lesson ai-9-3
+title: The first conversation
+video: n3JzNAg5omY | The 3 Most Important Questions to Ask New Freelance Clients | Jonathan Stark
+video2: ZUetmMLwDLo | 13 Questions To Ask On Your Next Discovery Call | Sell Better
+goal: Understand the real problem before you offer anything.
+@notes
+Think of the first call as a visit to the doctor. The doctor asks questions first and only then suggests a treatment. Aim to **listen for most of the call**.
+
+Good questions, in a useful order:
+1. "Walk me through what happens today, step by step."
+2. "How often does it happen, and how long does it take?"
+3. "What goes wrong? What does that cost you?"
+4. "What have you already tried?"
+5. "If this worked perfectly in three months, what would be different?"
+6. "Who else needs to agree?"
+7. "Why now?"
+
+Write down **their words** and use them in your proposal.
+
+Then repeat the problem back: "So the main issue is that enquiries wait two days. Is that right?" When they say "exactly", you have understood.
+
+Do not promise a price or a date on the call. Say when you will send something, and send it on that day.
+
+**It is fine to say no.** Be careful if they want everything at once, will not explain the problem, or ask you to skip safety. Sometimes the honest answer is that they do not need automation. People remember that.
+@lab
+Practise with the AI as your client. In an AI chat, paste this and simply keep talking. If you use a Send button on this page, add each new question to the end of the prompt and send it again.
+---
+Let us practise a first call. You play Sam, who owns a busy garage with four staff. Your real problem: customers phone all day to ask whether their car is ready, and a mechanic has to stop work to answer. You do not say this straight away. At first you only say you "need some AI". Give more detail only when I ask good questions.
+
+Stay in character and answer in at most three sentences. After each answer, add one line that starts with "Coach:" and tells me how good my question was and what to ask about next.
+
+My first question: What made you get in touch today?
+@quiz
+Q: What should you do most on a first call?
+- Explain how n8n works
+* Ask questions and listen
+- Offer a discount
+= You cannot suggest the right solution until you know the real problem.
+Q: The client asks for the price during the call. What is a good reply?
+- Name the first number you think of
+* "I will send you options by Thursday, once I have thought it through"
+- "It is free"
+= A rushed price is often wrong, and it is hard to change later.
+
+@lesson ai-9-4
+title: Setting your price
+video: RKXZ7t_RiOE | Pricing Design Work & Creativity (The Guide) | The Futur
+video2: wv46Hf8aNyU | Chris Do Explains Value-Based Pricing | The 505 Podcast
+goal: Work out a price you can explain and live with.
+@notes
+Look at a price from both sides.
+
+**Your side, the lowest price.** What must you earn? Remember that you cannot sell every hour. Finding clients, admin, learning and holidays are not paid. Many freelancers find that only about half of their working time is. Then add tax and costs, such as software.
+
+**Their side, the value.** If the work saves ten hours a month at $25 an hour, it is worth about $250 a month to them. A one-time price of $750 then pays for itself in three months. That is easy to agree to.
+
+Your price should sit between these two. If the value is lower than your lowest price, it is not a good project for you.
+
+Ways to charge:
+- **By the hour:** simple, but you earn less as you get faster.
+- **A fixed price for a clear result:** best for most small projects.
+- **A monthly fee** for looking after what you built.
+
+Offer **two or three options**. People then compare your options with each other, not only with doing nothing.
+
+For your first one or two clients, a lower price in return for an honest testimonial is fair. Tell them the normal price, so they know it is special. After that, raise your price a little with each new client.
+
+Prices vary a lot between countries and trades, so ask around in your own market.
+@code python | Your lowest hourly rate
+income_needed = 24000        # what you want to live on for a year
+costs = 1800                 # software, internet, insurance
+tax_rate = 0.25              # an example: check the rules where you live
+weeks_worked = 46
+hours_per_week = 35
+paid_share = 0.5             # half of your hours are paid by clients
+
+before_tax = income_needed / (1 - tax_rate) + costs
+paid_hours = weeks_worked * hours_per_week * paid_share
+print(f"You need to bring in ${before_tax:,.0f} a year")
+print(f"Paid hours: {paid_hours:.0f}")
+print(f"Lowest rate: ${before_tax / paid_hours:.2f} an hour")
+@try
+Write `check_price(price, my_hours, my_rate, saved_per_month)`. Return `"too low for you"` if the price is less than your hours times your rate. Return `"hard to sell"` if it takes the client more than 6 months to earn it back. Otherwise return `"fair"`. Check them in that order.
+@start
+def check_price(price, my_hours, my_rate, saved_per_month):
+    return ""
+
+print(check_price(750, 15, 40, 250))
+@check
+f = ns.get("check_price")
+assert f(750, 15, 40, 250) == "fair", "750 covers 15 x 40 = 600, and pays back in 3 months, so it is fair"
+assert f(400, 15, 40, 250) == "too low for you", "400 is less than 15 x 40 = 600"
+assert f(3000, 15, 40, 250) == "hard to sell", "3000 takes 12 months to pay back at 250 a month"
+assert f(1500, 15, 40, 250) == "fair", "Exactly 6 months is still fair"
+@sol
+def check_price(price, my_hours, my_rate, saved_per_month):
+    if price < my_hours * my_rate:
+        return "too low for you"
+    if price > saved_per_month * 6:
+        return "hard to sell"
+    return "fair"
+
+print(check_price(750, 15, 40, 250))
+@quiz
+Q: Why can you not count every working hour as paid?
+* Finding clients, admin and learning take time too
+- Clients only pay on Fridays
+- Computers need rest
+= If you forget this, your rate will be far too low.
+Q: What is a problem with charging by the hour?
+- Clients cannot count hours
+* The faster you get, the less you earn
+- It is not allowed
+= A fixed price for a clear result rewards you for being good.
+
+@lesson ai-9-5
+title: Proposals, agreements and getting paid
+video: gXunX2sshN0 | Freelance Proposal: How to Write a Proposal for Freelance Work | Megan Grant
+video2: 1Dm4-7IGnFw | Creating A Basic Freelance Contract | Open Door Creative
+goal: Put the work in writing, so both sides know what to expect.
+@notes
+A **proposal** says what you will do. An **agreement** makes it clear and binding. For small jobs, one or two pages can hold both.
+
+Include:
+1. **The problem**, in the client's own words
+2. **What you will deliver**, as things you can count
+3. **What is not included.** This line prevents most arguments
+4. **What you need from them**, and by when
+5. **Dates and price**, and how they pay
+6. **Changes:** new requests get a new price
+7. **Support:** for example, 30 days of fixing faults
+8. **Ownership, privacy and how either side can stop**
+
+**Money.** Ask for part of it before you start. Half first and half on delivery is common. Send the invoice the same day, with a clear date to pay by.
+
+**Their accounts, their costs.** The client pays for their own AI, n8n and hosting accounts, and gives you access. Then nothing stops if you part ways, and you never pay for their use.
+
+**Personal data.** Write down which data you will see, where it goes and when you delete it.
+
+This lesson is general information, **not legal or tax advice**. Rules differ between countries. Find out how to register and pay tax where you live, and ask a professional to check your agreement once. You can then reuse it.
+@code text | A one-page proposal to copy
+PROPOSAL FOR [CLIENT], [DATE]
+
+The problem
+Enquiries from your website wait up to two days for a reply, and some customers go elsewhere.
+
+What I will deliver
+1. Every enquiry is saved in one Google Sheet
+2. You get a phone alert for urgent enquiries
+3. A draft reply is ready for you to check and send
+4. A one-page guide and a 30-minute call to show you how it works
+
+Not included
+Sending replies without your approval, changes to your website, other languages.
+
+What I need from you
+Access to your form and email by [DATE], and one person who can answer questions.
+
+Time and price
+Ready within two weeks of the start. Price: [AMOUNT]. Half before I start, half on delivery.
+Your own running costs: about [AMOUNT] a month, paid to the providers directly.
+
+Changes and support
+New requests are priced separately before I begin. I fix any fault for 30 days at no cost.
+
+Your data
+I use your customers' details only to build and test this system, and delete my copies within
+30 days of delivery.
+
+Accepted by: ______________________   Date: ____________
+@lab
+Paste your own proposal in place of the capitals, and let the AI look for the gaps that cause trouble later.
+---
+Read this proposal from a freelancer to a small business.
+
+<proposal>
+PASTE YOUR PROPOSAL HERE
+</proposal>
+
+Answer as an experienced project manager:
+1. What could the client expect that is not written down?
+2. Which words are vague? Suggest clear ones.
+3. What is missing about dates, payment, changes, support or data?
+4. Which two questions should the freelancer ask before sending it?
+
+Do not give legal advice. Point out anything a lawyer should check.
+@quiz
+Q: Which part of a proposal prevents the most arguments?
+- A beautiful cover
+* A list of what is not included
+- A long story about you
+= People often assume something is included unless you say it is not.
+Q: Who should pay for the AI and hosting accounts?
+- You, and hope it stays cheap
+* The client, in their own name
+- Nobody
+= They keep control, and you never pay for their use.
+
+@lesson ai-9-6
+title: Delivering well and keeping clients
+video: JeEW1Z1XIXE | Client website handoff and project offboarding | Finsweet
+video2: lnLqLLPvB0M | The Power of Retainers: My Journey to Full-Time Freelance Video Production | Brian Hunt
+goal: Finish a project so well that the client comes back.
+@notes
+Clients cannot judge your code. They judge **how it feels to work with you**. So answer quickly, keep your dates and share bad news early.
+
+**While you build**
+- Show something that works in the first week, even if it is ugly.
+- Send a short update on the same day each week: done, next, and what you need.
+- Test with their real examples, and watch them use it.
+
+**When you hand over**
+- Run it beside the old way until they trust it.
+- Give them a one-page guide: what it does, what to do when it stops, and who to call.
+- Make sure every account and password belongs to them.
+- **Remove your own access** and delete your copies of their data, unless you agreed to look after it.
+
+**Two weeks later**
+- Measure the result against the "before" number.
+- Ask for a testimonial: "What was it like before, and what has changed?" Ask permission to use their name.
+- Ask: "Who else do you know with this problem?"
+
+**Monthly care.** Automations break when other apps change. Offer a small monthly fee for checking logs, fixing faults and one small improvement. A few of these make your income steadier. Promise only what you can keep: say **how fast you answer**, not that it will never fail.
+@code python | A monthly result to send your client
+runs = [
+    {"ok": True, "minutes_saved": 6}, {"ok": True, "minutes_saved": 6},
+    {"ok": False, "minutes_saved": 0}, {"ok": True, "minutes_saved": 6},
+]
+
+worked = sum(r["ok"] for r in runs)
+hours = sum(r["minutes_saved"] for r in runs) / 60
+print(f"""Your automation this month
+Handled: {worked} of {len(runs)}
+Passed to a person: {len(runs) - worked}
+Time saved: {hours:.1f} hours""")
+@do
+- Write a one-page guide for one of your finished projects, for someone who has never seen it
+- Give it to a friend and watch them follow it **without your help**
+- Make a handover checklist: accounts, passwords, guide, data deleted, access removed
+- Write your request for a testimonial, and save it as a template
+- Decide what your monthly care includes, how fast you answer and what it costs
+@quiz
+Q: Something will be two days late. What should you do?
+- Say nothing and hope
+* Tell the client early, with a new date
+- Work all night and never mention it
+= Early bad news builds trust. Late surprises destroy it.
+Q: What should happen to the client's data when the project ends?
+- Keep it, it might be useful
+* Delete your copies, unless you agreed something else
+- Put it in your portfolio
+= It belongs to them, and keeping it is a risk for both of you.
+
+@project ai-9
+title: Land your first client
+time: 4 to 6 weeks, a few hours each week
+brief: Take one offer to real people, have real conversations and deliver one small paid or testimonial project from start to finish.
+@steps
+- Write your offer in one sentence, and test it on three people who do not work in technology
+- Make a simple portfolio page with two projects from this school. Show the problem, the result and a short video
+- List 30 people or businesses you could contact, and send five personal messages a week
+- Record every contact, reply and next step in a sheet
+- Hold at least three first conversations, using the seven questions
+- Send at least one written proposal with a price, and what is not included
+- Deliver one small project, and measure the result before and after
+- Ask for a testimonial and for one introduction
+@start
+OFFER
+I help [who] to [result] without [pain].
+
+FIRST MESSAGE
+Hi [name], I noticed [something true about their business].
+That often means [the problem]. I help [type of business] with exactly this.
+Would it be useful if I showed you a two-minute example?
+
+FOLLOW-UP, ONCE, AFTER FIVE DAYS
+Hi [name], just checking whether you saw this. If it is not a problem for you, no worries at all.
+
+CONTACT LIST
+name | how I know them | date | message sent | reply | next step | date of next step
+
+RESULT
+Before: [hours a week, or days to reply]
+After:  [hours a week, or days to reply]
+What the client said, with permission to use it:
+@done
+- You have contacted 30 people, and every one has a next step or a clear "no"
+- You have had three first conversations and written down each client's problem in their own words
+- One client has a finished, working automation and a one-page guide
+- You have a before and after number, and a testimonial you may use
+@stretch
+- Turn the project into a fixed package with one price
+- Offer monthly care to that client
+- Raise your price for the next one
