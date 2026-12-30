@@ -113,3 +113,8 @@ footer{background:light-dark(#1b1d3a,#0b0c12);color:#fff}footer p{margin:0 0 6px
 .sure{border:2px solid var(--bad);border-radius:10px;padding:18px 20px 6px;max-width:640px}
 footer a{color:inherit}
 @media(max-width:700px){header.top a.school{flex:1 1 auto}header.top::before{content:"";flex-basis:100%;order:2}header.top a{order:3}header.top a.school,header.top #me{order:1;padding:12px 0 2px}}
+
+/* certificates */
+.paper{display:block;width:100%;max-width:900px;aspect-ratio:2000/1414;height:auto;background:#fffdf4;border-radius:4px;box-shadow:10px 12px 0 light-dark(#d9dbea,#0b0c12);margin:0 0 34px}
+.certpage input{max-width:460px;display:block}.certpage .told{margin:0 0 14px}.certpage .told:empty{display:none}
+.genuine{border:2px solid var(--good);border-radius:10px;padding:18px 22px 6px;max-width:640px;margin-top:8px}.genuine .say{margin:0 0 10px;font-size:20px}

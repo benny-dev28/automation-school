@@ -2,7 +2,7 @@
 // Everything here talks to Firebase. The rest of the site only uses the functions below.
 import {
   initializeApp, getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, reauthenticateWithPopup, signOut, deleteUser,
-  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, query, where, serverTimestamp
 } from './firebase.js';
 
 // These values only say which Firebase project this is. They are not secret.
@@ -37,11 +37,25 @@ export const summary = (uid, facts) => setDoc(doc(db, 'learners', uid), facts);
 export const isTeacher = uid => getDoc(doc(db, 'teachers', uid)).then(d => d.exists(), () => false);
 export const students = async () => (await getDocs(collection(db, 'learners'))).docs.map(d => ({ ...d.data(), uid: d.id }));
 
+// Certificates. Anyone can open one if they know its number, so that a client or employer can check it.
+const mine = uid => getDocs(query(collection(db, 'certificates'), where('uid', '==', uid)));
+const facts = d => ({ ...d.data(), number: d.id, at: d.data().at?.toMillis?.() || 0 });
+export const certificate = async number => { const d = await getDoc(doc(db, 'certificates', number)); return d.exists() ? facts(d) : null; };
+export async function issue(uid, number, about) {      // at most one for each course: asking again returns the first one
+  const had = (await mine(uid)).docs.map(facts).find(c => c.course === about.course);
+  if (had) return had;
+  await setDoc(doc(db, 'certificates', number), { ...about, uid, at: serverTimestamp() });
+  return certificate(number);
+}
+export const withdraw = number => deleteDoc(doc(db, 'certificates', number));   // the rules allow this for teachers
+
 export async function remove() {             // the learner confirms with Google first, then everything goes
   const u = auth.currentUser;
   await reauthenticateWithPopup(u, google);
   const all = await getDocs(progress(u.uid));
   await Promise.all(all.docs.map(d => deleteDoc(d.ref)));
   await deleteDoc(doc(db, 'learners', u.uid));
+  const certificates = await mine(u.uid).catch(e => { if (e.code === 'permission-denied') return { docs: [] }; throw e; });
+  await Promise.all(certificates.docs.map(d => deleteDoc(d.ref)));
   await deleteUser(u);
 }

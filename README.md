@@ -31,5 +31,6 @@ In the repository's settings, open **Pages**, choose **Deploy from a branch**, t
 - Everyone signs in with Google before they see the lessons, so the teacher knows who is learning. This is for knowing your students, not for secrecy: the lesson files in this repository are public.
 - Progress is stored in Firebase, in `learners/<user>/progress`. The rules in `firestore.rules` let each person open only their own, and let teachers read everyone's. After changing that file, publish it in the Firebase console under **Firestore Database > Rules**.
 - To make someone a teacher, add a document to the `teachers` collection in the Firebase console, with that person's user ID (from **Authentication > Users**) as the document ID. Teachers get a Students page.
+- A learner who finishes every lesson and project of a course can create a certificate. Anyone can check its number at `#verify`. Teachers can remove one, for example to correct a name.
 - The Firebase settings in `docs/account.js` are public by design. The rules protect the data, not the key.
 - `docs/firebase.js` is a small build of the Firebase library. To update it: `cd tools/firebase && npm install && npm run build`.
