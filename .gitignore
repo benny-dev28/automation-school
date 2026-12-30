@@ -2,3 +2,5 @@ __pycache__/
 .venv/
 # The copy that runs inside Claude. It is built from docs/ and carries its own Python engine.
 site/
+node_modules/
+tools/firebase/package-lock.json

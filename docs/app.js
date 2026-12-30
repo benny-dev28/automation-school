@@ -70,17 +70,21 @@ async function flush() {
   delete store.queue[id];
   try {
     const body = { ...store.server[id], ...change };
-    await store.col.doc(id).set(body);
+    await (web ? account.write(store.uid, id, change) : store.col.doc(id).set(body));
     store.server[id] = body;
     store.tries = 0;
     say('Your progress is saved to your account, so you can carry on from any device.');
   } catch (e) {
     store.queue[id] = { ...change, ...store.queue[id] };
-    if (e?.code === 'unavailable' && store.tries++ < 5) setTimeout(flush, 4000);
+    if (web && !FINAL.test(e?.code)) {           // no connection, most likely: keep trying, more and more slowly
+      setTimeout(flush, Math.min(60000, 3000 * 2 ** store.tries++));
+      say('Your latest work is not in your account yet. It is kept in this browser, and the school will keep trying to save it.');
+    } else if (e?.code === 'unavailable' && store.tries++ < 5) setTimeout(flush, 4000);
     else { store.ready = false; say('Your progress could not be saved to your account. It is kept in this browser for now.'); }
   }
   store.busy = false;
   keep();
+  if (web) summarise();
   if (!store.tries) flush();
 }
 async function connect() {
@@ -108,6 +112,180 @@ async function connect() {
     }
     marks();
   }, () => { clearTimeout(slow); store.ready = false; say('Your account could not be reached. Your progress is kept in this browser for now.'); });
+}
+
+/* ---------- accounts, on the website only ---------- */
+const FINAL = /permission-denied|unauthenticated|invalid-argument|resource-exhausted/;
+const GUEST = 'Your progress is saved in this browser only.';
+let account = null;                          // account.js, once it has loaded
+let person;                                  // undefined: not known yet, null: signed out
+let loadedAt = 0, teacher = false, told = '';   // told: the summary the teacher's list was last given
+function startAccounts() {
+  import('./account.js').then(a => { account = a; a.watch(p => meet(p)); })
+    .catch(() => { person = null; if (location.hash === '#account') show(true); });
+}
+function forget() { store.docs = {}; store.queue = {}; store.server = {}; store.uid = null; drafts = {}; keep(); }
+function meet(p) {                           // runs when the page opens, and at every sign-in and sign-out
+  store.ready = false;
+  person = p;
+  teacher = false; told = ''; class_ = null;
+  $('#students').hidden = true;
+  $('#me').textContent = p ? p.name.split(' ')[0].slice(0, 14) || 'Account' : 'Sign in';
+  if (p) {
+    if (store.uid && store.uid !== p.uid) forget();         // someone else used this browser before
+    say('Getting your progress...');
+    pull(p);
+    account.isTeacher(p.uid).then(yes => { if (person !== p || !yes) return; teacher = true; $('#students').hidden = false; if (/^#(account|student)/.test(location.hash)) refresh(); });
+  } else {
+    if (store.uid && !Object.keys(store.queue).length) forget();   // it is safe in the account, so leave nothing behind here
+    say(GUEST);
+  }
+  refresh();
+}
+const refresh = () => { if (!busy && !(page.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) show(true); else marks(); };
+async function pull(p, quiet) {              // quiet: leave the page as it is
+  let server;
+  try { server = await account.load(p.uid); } catch (e) {
+    if (person !== p) return;
+    if (FINAL.test(e?.code)) return say(`Your account's progress could not be opened (${e.code}). New work is kept in this browser.`);
+    say('Your account could not be reached. New work is kept in this browser, and the school will try again.');
+    return void setTimeout(() => { if (person === p && !store.ready) pull(p, quiet); }, 8000);
+  }
+  if (person !== p) return;
+  if (!store.uid) {                          // work done before signing in moves into the account
+    store.queue = {};
+    for (const [id, here] of Object.entries(store.docs)) {
+      const add = blend(server[id], here);
+      if (Object.keys(add).length) store.queue[id] = add;
+    }
+    store.uid = p.uid;
+  }
+  store.server = server;
+  store.docs = { ...server };
+  for (const [id, change] of Object.entries(store.queue)) store.docs[id] = { ...store.docs[id], ...change };
+  store.ready = true;
+  store.tries = 0;
+  loadedAt = Date.now();
+  keep();
+  say('Your progress is saved to your account, so you can carry on from any device.');
+  flush();
+  summarise();
+  if (quiet) marks(); else refresh();
+}
+function marksOf(docs, course) {               // how far someone is, from their saved lessons
+  const done = x => !!docs[x.id]?.done, all = flat(course), lessons = courses[course].modules.flatMap(m => m.lessons);
+  let right = 0, answered = 0;
+  for (const l of lessons) for (const [n, k] of Object.entries(docs[l.id]?.quiz || {})) { answered++; if (l.quiz[n]?.ok === k) right++; }
+  return { done: all.filter(done).length, projects: courses[course].modules.filter(m => done(m.project)).length, right, answered };
+}
+function summarise() {
+  if (!store.ready || !person || store.busy || Object.keys(store.queue).length) return;
+  const py = marksOf(store.docs, 'py'), ai = marksOf(store.docs, 'ai');
+  const facts = { name: person.name, email: person.email, py: py.done, ai: ai.done, projects: py.projects + ai.projects, right: py.right + ai.right, answered: py.answered + ai.answered };
+  const now = JSON.stringify(facts) + new Date().toDateString();
+  if (now === told) return;
+  told = now;
+  account.summary(person.uid, { ...facts, seen: Date.now() }).catch(() => { told = ''; });
+}
+function blend(mine = {}, here) {            // what this browser can add to an account, without replacing anything in it
+  const add = {};
+  for (const [k, v] of Object.entries(here)) {
+    const had = mine[k];
+    if (k === 'done') { if (v && !had) add.done = true; }
+    else if (had === undefined || had === '') { if (v !== '') add[k] = v; }
+    else if (Array.isArray(v)) { const all = [...new Set([...had, ...v])].sort((a, b) => a - b); if (all.length > had.length) add[k] = all; }
+    else if (k === 'quiz') { const all = { ...v, ...had }; if (Object.keys(all).length > Object.keys(had).length) add[k] = all; }
+    else if ((k === 'note' || k === 'work') && v && !had.includes(v)) add[k] = had + '\n\n' + v;
+  }
+  return add;
+}
+function accountSays(e) {
+  const code = e?.code || '';
+  if (/popup-closed|cancelled-popup/.test(code)) return 'The Google window was closed before you finished. Try again when you are ready.';
+  if (/popup-blocked/.test(code)) return 'Your browser blocked the Google window. Allow pop-ups for this page, then try again.';
+  if (/network/.test(code)) return 'There seems to be no internet connection. Please try again in a moment.';
+  if (/user-mismatch/.test(code)) return 'That is a different Google account. Choose the one you are signed in with here.';
+  return `That did not work${code ? ` (${code})` : ''}. If you opened this page inside another app, such as WhatsApp or Instagram, open it in Chrome or Safari and try again.`;
+}
+async function drain() {                      // true when everything has reached the account
+  settle();
+  for (let i = 0; i < 40 && (store.busy || Object.keys(store.queue).length); i++) { flush(); await new Promise(r => setTimeout(r, 150)); }
+  return !store.busy && !Object.keys(store.queue).length;
+}
+const accountActs = {
+  enter: async b => { const out = $('.told'); b.disabled = true; out.textContent = ''; try { await account.enter(); } catch (e) { out.textContent = accountSays(e); } b.disabled = false; },
+  leave: async b => {
+    const out = $('.told');
+    b.disabled = true;
+    out.textContent = 'Saving your work first...';
+    if (b.dataset.anyway || await drain()) { forget(); await account.leave().catch(() => {}); return; }
+    b.disabled = false; b.dataset.anyway = 1; b.textContent = 'Sign out anyway';
+    out.textContent = 'Some of your latest work has not reached your account yet. Check your internet connection and wait a moment. If you sign out now, that work is lost.';
+  },
+  removeask: () => { $('.sure').hidden = false; $('.sure button').focus(); },
+  removeno: () => { $('.sure').hidden = true; },
+  remove: async b => {
+    const out = $('.told');
+    b.disabled = true;
+    out.textContent = 'Confirm with Google in the window that opens...';
+    store.ready = false;
+    try { await account.remove(); forget(); meet(null); $('.told').textContent = 'Your account and your progress have been deleted.'; }
+    catch (e) { b.disabled = false; out.textContent = accountSays(e) + ' Your account was not deleted.'; if (person) pull(person, true); }
+  }
+};
+const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.4 38 47 31.8 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 010-9.2l-8-6.2a24 24 0 000 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>';
+const nudge = () => web && person === null ? '<p class="nudge"><a href="#account">Sign in</a> to keep your progress on every device.</p>' : '';
+/* ---------- the teacher's pages ---------- */
+let class_ = null;                           // the list of students, once it has loaded
+const when = t => t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const onlyTeachers = () => `${strip('py', '<a href="#home">Home</a>', 'Students', '')}<div class="band"><p>${person === undefined || person && !store.ready ? 'Checking your account...' : 'Only the teacher of this school can open this page.'}</p></div>`;
+function studentsPage() {
+  if (!teacher) return onlyTeachers();
+  if (!class_) loadStudents();
+  return `${strip('py', '<a href="#home">Home</a>', 'Students', 'Everyone who has signed in to the school. Choose a name to see their work.')}<div class="band"><div id="class" aria-live="polite">${classTable()}</div></div>`;
+}
+async function loadStudents() {
+  try { class_ = (await account.students()).sort((a, b) => (b.seen || 0) - (a.seen || 0)); } catch (e) { class_ = null; const el = $('#class'); if (el) el.textContent = `The list could not be loaded (${e.code || 'no connection'}). Refresh the page to try again.`; return; }
+  if ($('#class')) $('#class').innerHTML = classTable();
+}
+const num = n => Number.isFinite(n) ? n : 0;    // learners write their own summary, so never trust its shape
+const classTable = () => !class_ ? '<p>Loading...</p>' : !class_.length ? '<p>Nobody has signed in yet.</p>'
+  : `<p><strong>${class_.length}</strong> ${class_.length === 1 ? 'student' : 'students'}</p><div class="wrap"><table class="roll"><thead><tr><th>Name</th><th>Python</th><th>AI</th><th>Projects</th><th>Quiz answers right</th><th>Last here</th></tr></thead><tbody>${class_.map(s =>
+    `<tr><td><a href="#student-${esc(s.uid)}">${esc(s.name || 'No name')}</a><br><span class="small">${esc(s.email)}</span></td><td>${num(s.py)} of ${flat('py').length}</td><td>${num(s.ai)} of ${flat('ai').length}</td><td>${num(s.projects)}</td><td>${num(s.answered) ? `${num(s.right)} of ${num(s.answered)}` : ''}</td><td>${esc(when(num(s.seen)))}</td></tr>`).join('')}</tbody></table></div>`;
+function studentPage(uid) {
+  if (!teacher) return onlyTeachers();
+  const show_ = (s, docs) => { const el = $('#one'); if (el && el.dataset.uid === uid) { $('.strip h1').textContent = s?.name || 'Student'; el.innerHTML = studentWork(s, docs); } };
+  Promise.all([class_ ? null : loadStudents(), account.load(uid)]).then(([, docs]) => show_(class_?.find(s => s.uid === uid), docs))
+    .catch(e => { const el = $('#one'); if (el) el.textContent = `This student's work could not be loaded (${e.code || 'no connection'}).`; });
+  return `${strip('py', '<a href="#students">Students</a>', 'Student', '')}<div class="band"><div id="one" data-uid="${esc(uid)}" aria-live="polite"><p>Loading...</p></div></div>`;
+}
+function studentWork(s, docs) {
+  const done = x => !!docs[x.id]?.done;
+  const handed = ['py', 'ai'].flatMap(c => courses[c].modules).filter(m => docs[m.project.id]?.work || done(m.project));
+  return `<p>${s ? `${esc(s.email)}. Last here ${esc(when(num(s.seen)))}.` : ''}</p>${['py', 'ai'].map(c => `<section class="${c}" style="margin:34px 0"><h2>${esc(courses[c].title)}</h2>
+    <div class="wrap"><table><thead><tr><th>Module</th><th>Lessons</th><th>Quiz answers right</th><th>Project</th></tr></thead><tbody>${courses[c].modules.map(m => {
+      let right = 0, answered = 0;
+      for (const l of m.lessons) for (const [n, k] of Object.entries(docs[l.id]?.quiz || {})) { answered++; if (l.quiz[n]?.ok === k) right++; }
+      return `<tr><td>${esc(m.title)}</td><td>${m.lessons.filter(done).length} of ${m.lessons.length}</td><td>${answered ? `${right} of ${answered}` : ''}</td><td>${done(m.project) ? 'Handed in' : docs[m.project.id]?.work ? 'Started' : ''}</td></tr>`;
+    }).join('')}</tbody></table></div></section>`).join('')}
+  <section><h2 style="margin-bottom:14px">Project work</h2>${handed.length ? handed.map(m => `<h3 style="margin:22px 0 10px">${esc(m.project.title)}${done(m.project) ? `, handed in ${esc(when(num(docs[m.project.id].at)))}` : ', not handed in yet'}</h3>${docs[m.project.id].work ? box(String(docs[m.project.id].work), 'text', 'Their work') : '<p>Handed in without any text.</p>'}`).join('') : '<p>Nothing yet.</p>'}</section>`;
+}
+function accountPage() {
+  const all = [...flat('py'), ...flat('ai')];
+  return `${strip('py', '<a href="#home">Home</a>', person ? `Hello, ${person.name.split(' ')[0] || 'learner'}` : 'Your account', person ? '' : 'Sign in to keep your progress safe and carry on from any device. You can also learn without an account.')}<div class="band account">
+  <section>${person ? `<p>You are signed in as <strong>${esc(person.name)}</strong>, ${esc(person.email)}. You have finished ${count(all)} of ${all.length} lessons and projects.</p><p class="row">${teacher ? '<a class="btn tint" href="#students">See my students</a>' : ''}<button data-do="leave">Sign out</button></p>`
+    : `<p><button class="google" data-do="enter"${account ? '' : ' disabled'}>${G}Continue with Google</button></p><p><strong>The teacher who runs this school can see your progress</strong>, together with your name and email address. Other learners cannot.</p><p>Anything you have already done in this browser moves into your account.</p>`}
+  <p class="told say" role="status"></p></section>
+  <section><h2>Your privacy</h2><ul>
+    <li><strong>Without an account</strong>, your progress stays in this browser.</li>
+    <li><strong>With an account</strong>, the school keeps your name, email address and picture from Google, and your progress: finished lessons, quiz answers, code, notes and project work.</li>
+    <li><strong>The teacher who runs this school can see all of it</strong>, including your notes and project work. Other learners cannot.</li>
+    <li>It is stored with Google Firebase and used only to run this school.</li>
+    <li>Never put passwords, API keys or your clients' personal details in your code, notes or project work here.</li>
+    <li>Videos play from YouTube, which has its own privacy rules.</li></ul>
+    <p>Questions? <a href="https://github.com/benny-dev28/automation-school/issues" target="_blank" rel="noopener">Ask on GitHub</a>. Everyone can read what you write there.</p></section>
+  ${person ? `<section><h2>Delete my account</h2><p>This removes your account and all your progress from the school. You cannot undo it.</p><p><button data-do="removeask">Delete my account</button></p>
+    <div class="sure" hidden><p><strong>Delete everything?</strong> Google will ask you to confirm that it is you.</p><p class="row"><button class="danger" data-do="remove">Yes, delete my account</button><button data-do="removeno">Keep my account</button></p></div></section>` : ''}</div>`;
 }
 
 /* ---------- progress ---------- */
@@ -158,7 +336,7 @@ function home() {
   return `<section class="band desk"><div class="in"><div>
     <h1>Automation School</h1>
     <p>Two courses that take you from your very first line of code to automations that run a real business. Watch, practise on the page, then build.</p>
-    ${next ? `<a class="btn main" href="#${next.id}">${started ? 'Continue' : 'Start'}: ${esc(next.title)}</a>` : '<a class="btn main" href="#report">You finished! See your certificates</a>'}
+    ${next ? `<a class="btn main" href="#${next.id}">${started ? 'Continue' : 'Start'}: ${esc(next.title)}</a>` : '<a class="btn main" href="#report">You finished! See your certificates</a>'}${nudge()}
     </div><div class="books">${book('py')}${book('ai')}${pencil}</div></div></section>
   <section class="band plan"><h2>Your study plan</h2>
     <div class="two" style="margin-top:18px;gap:18px 32px"><p style="margin:0"><label for="set-order">Which course first?</label>${pick('set-order', [['py-first', 'Python first, then AI (best for most beginners)'], ['mix', 'Both together (best for freelancing)'], ['ai-first', 'AI basics first, then Python']], plan())}</p>
@@ -237,11 +415,11 @@ function projectPage(p) {
 }
 function report() {
   const score = m => { let right = 0, seen = 0; for (const l of m.lessons) for (const [n, k] of Object.entries(doc(l.id).quiz || {})) { seen++; if (l.quiz[n]?.ok === k) right++; } return seen ? `${right} of ${seen}` : ''; };
-  return `${strip('py', '<a href="#home">Home</a>', 'Report card', '')}<div class="band">${['py', 'ai'].map(c => {
+  return `${strip('py', '<a href="#home">Home</a>', 'Report card', '')}<div class="band">${nudge()}${['py', 'ai'].map(c => {
     const all = flat(c), over = all.every(x => isDone(x.id)), last = Math.max(0, ...all.map(x => doc(x.id).at || 0));
     return `<section class="${c}" style="margin-bottom:56px"><h2>${esc(courses[c].title)}</h2><div class="bar"><b data-bar="${c}"></b></div><p><span data-count="${c}"></span> lessons and projects done</p>
     <div class="wrap"><table><thead><tr><th>Module</th><th>Lessons</th><th>Quiz answers right</th><th>Project</th></tr></thead><tbody>${courses[c].modules.map(m => `<tr><td><a href="#${m.id}">${esc(m.title)}</a></td><td>${count(m.lessons)} of ${m.lessons.length}</td><td>${score(m)}</td><td>${isDone(m.project.id) ? 'Handed in' : ''}</td></tr>`).join('')}</tbody></table></div>
-    ${over ? `<div class="cert"><p>Automation School</p><h3>${esc(doc('settings').name || 'Your name')}</h3><p>has finished <strong>${esc(courses[c].title)}</strong>: ${all.length - courses[c].modules.length} lessons and ${courses[c].modules.length} projects, ${new Date(last || Date.now()).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.</p></div>` : `<p style="margin-top:16px">Finish every lesson and project in this course to get your certificate.</p>`}</section>`;
+    ${over ? `<div class="cert"><p>Automation School</p><h3>${esc(doc('settings').name || person?.name || 'Your name')}</h3><p>has finished <strong>${esc(courses[c].title)}</strong>: ${all.length - courses[c].modules.length} lessons and ${courses[c].modules.length} projects, ${new Date(last || Date.now()).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.</p></div>` : `<p style="margin-top:16px">Finish every lesson and project in this course to get your certificate.</p>`}</section>`;
   }).join('')}<p style="max-width:420px"><label for="set-name">Name on your certificates</label><input id="set-name" autocomplete="name" value="${esc(doc('settings').name || '')}"></p><p class="small">The certificates are a record for you. They are not an official qualification. Employers and clients will care most about your finished projects.</p></div>`;
 }
 function searchPage() {
@@ -261,9 +439,9 @@ function search() {
 function show(stay) {
   const id = location.hash.slice(1) || 'home', x = items[id], mod = items[id + '-project']?.module;
   stopRun();
-  page.innerHTML = x ? (x.steps ? projectPage(x) : lessonPage(x)) : mod ? coursePage(mod.course) : courses[id] ? coursePage(id) : id === 'report' ? report() : id === 'search' ? searchPage() : home();
-  for (const a of $$('header.top a')) a.toggleAttribute('aria-current', a.hash === '#' + (x?.course || mod?.course || id));
-  document.title = (x?.title || (courses[id] || courses[mod?.course])?.title || { report: 'Report card', search: 'Search' }[id] || 'Two courses for beginners') + ' | Automation School';
+  page.innerHTML = x ? (x.steps ? projectPage(x) : lessonPage(x)) : mod ? coursePage(mod.course) : courses[id] ? coursePage(id) : id === 'report' ? report() : id === 'search' ? searchPage() : web && id === 'account' ? accountPage() : web && id === 'students' ? studentsPage() : web && id.startsWith('student-') ? studentPage(id.slice(8)) : home();
+  for (const a of $$('header.top a')) a.toggleAttribute('aria-current', a.hash === '#' + (x?.course || mod?.course || (id.startsWith('student-') ? 'students' : id)));
+  document.title = (x?.title || (courses[id] || courses[mod?.course])?.title || { report: 'Report card', search: 'Search', account: 'Your account', students: 'Students' }[id] || 'Two courses for beginners') + ' | Automation School';
   marks(); lights();
   $$('.edit textarea').forEach(fit);
   if (matchMedia('(max-width:899px)').matches) $$('.lesson .side details').forEach(d => d.open = false);
@@ -401,6 +579,7 @@ const acts = {
   swap: b => { const l = items[b.dataset.id], other = b.dataset.other === '1', v = other ? l.video2 : l.video; $('.player').innerHTML = cover(v); $('.caption').innerHTML = caption(v); b.dataset.other = other ? '0' : '1'; b.textContent = other ? 'Back to the first video' : 'Watch another explanation'; },
   review: b => review(items[b.dataset.id], b)
 };
+if (web) Object.assign(acts, accountActs);
 const put = (b, text) => { const t = $('.edit textarea', b.closest('.run')); t.value = text; fit(t); typed(t); $('.result', b.closest('.run')).innerHTML = ''; };
 const redraw = (f, id, n) => { const l = items[id], t = document.createElement('div'); t.innerHTML = question(l, l.quiz[n], n); f.replaceWith(t.firstChild); $(`fieldset[data-q="${n}"] button:not(:disabled)`)?.focus({ preventScroll: true }); };
 page.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) acts[b.dataset.do](b); });
@@ -419,8 +598,18 @@ function typed(t) {                           // save text a moment after the le
   drafts[name] = t.value;
   if (key === 'ask') return;
   clearTimeout(timers[name]);
-  timers[name] = setTimeout(() => { save(id, { [key]: drafts[name].slice(0, 60000) }); delete drafts[name]; }, 1200);
+  timers[name] = setTimeout(() => commit(name), 1200);
 }
+function commit(name) {
+  clearTimeout(timers[name]);
+  delete timers[name];
+  if (drafts[name] === undefined) return;
+  const [, key, id] = name.match(/^(\w+?)-(.+)$/);
+  save(id, { [key]: drafts[name].slice(0, 60000) });
+  delete drafts[name];
+}
+const settle = () => Object.keys(timers).forEach(commit);
+addEventListener('pagehide', settle);
 page.addEventListener('input', e => { if (e.target.id === 'find') return search(); if (e.target.closest('.edit')) fit(e.target); typed(e.target); });
 let leave = false;                            // Escape, then Tab, moves out of the editor
 page.addEventListener('keydown', e => {
@@ -434,6 +623,12 @@ page.addEventListener('keydown', e => {
   leave = false;
 });
 addEventListener('hashchange', () => show());
+if (web) {
+  addEventListener('online', () => { if (person && !store.ready) pull(person); else flush(); });
+  document.addEventListener('visibilitychange', () => {      // pick up work done on another device
+    if (!document.hidden && person && store.ready && !store.busy && !Object.keys(store.queue).length && Date.now() - loadedAt > 300000) pull(person);
+  });
+}
 
 /* ---------- start ---------- */
 async function boot(old) {
@@ -445,7 +640,8 @@ async function boot(old) {
     }));
   } catch { page.innerHTML = '<div class="band"><h1>The lessons did not load</h1><p>Please refresh the page.</p></div>'; return; }
   show();
-  if (!window.claude?.use) return say('Your progress is saved in this browser only.');
+  if (web) { say(GUEST); return startAccounts(); }
+  if (!window.claude?.use) return say(GUEST);
   claude.use('sample').then(s => { ask = s; lights(); });
   connect().catch(() => say('Your progress is saved in this browser only.'));
 }

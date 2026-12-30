@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // A teacher is anyone with a document in "teachers" named after their user ID.
+    // These are added by hand in the Firebase console. The website can never add one.
+    function isTeacher() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+    }
+    function isMe(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /teachers/{uid} {
+      allow get: if isMe(uid);
+    }
+
+    // Learners read and change their own progress. Teachers can read everyone's, but not change it.
+    match /learners/{uid}/{document=**} {
+      allow read: if isMe(uid) || isTeacher();
+      allow write: if isMe(uid);
+    }
+    match /learners/{uid} {
+      allow list: if isTeacher();
+    }
+  }
+}

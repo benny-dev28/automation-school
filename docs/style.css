@@ -104,3 +104,12 @@ footer{background:light-dark(#1b1d3a,#0b0c12);color:#fff}footer p{margin:0 0 6px
 @media(max-width:899px){.lesson{grid-template-columns:minmax(0,1fr);gap:26px}.side{position:static;max-height:none}.side summary{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-block:2px solid var(--line);font:600 17px/1 var(--head);cursor:pointer}.side summary::after{content:"";width:10px;height:10px;border:solid;border-width:0 3px 3px 0;transform:translate(-4px,-3px) rotate(45deg)}.side [open] summary::after{transform:translate(-4px,2px) rotate(225deg)}.desk .in{grid-template-columns:minmax(0,1fr);gap:26px}.books{height:clamp(270px,62vw,460px)}}
 @media(max-width:700px){.two,.need{grid-template-columns:minmax(0,1fr);gap:34px}header.top a{padding:12px 8px;font-size:15px}header.top a.school{flex-basis:100%;padding:8px 0 0}.video{grid-template-columns:70px minmax(0,1fr)}.tag{left:14%;right:6%;padding:8px 9px}th,td{padding-right:8px;font-size:15px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* accounts */
+.nudge{margin:14px 0 0;font-size:17px}.nudge a{font-weight:700}.desk .nudge{margin:14px 0 0;font-size:17px}.desk .nudge a{color:inherit}
+.google{background:#fff;color:#1f1f1f;border:2px solid #747775;font-size:17px;padding:12px 20px}.google:hover{background:#f2f2f2}
+.account section{padding-bottom:34px;margin-bottom:34px;border-bottom:2px solid var(--line)}.account section:last-child{border:0;margin:0}.account h2{margin-bottom:14px}.account .told:empty{display:none}
+.danger{background:#b3261e;border-color:#b3261e;color:#fff}.danger:hover{background:#8c1d18}
+.sure{border:2px solid var(--bad);border-radius:10px;padding:18px 20px 6px;max-width:640px}
+footer a{color:inherit}
+@media(max-width:700px){header.top a.school{flex:1 1 auto}header.top::before{content:"";flex-basis:100%;order:2}header.top a{order:3}header.top a.school,header.top #me{order:1;padding:12px 0 2px}}
