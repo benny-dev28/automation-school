@@ -116,13 +116,15 @@ async function connect() {
 
 /* ---------- accounts, on the website only ---------- */
 const FINAL = /permission-denied|unauthenticated|invalid-argument|resource-exhausted/;
-const GUEST = 'Your progress is saved in this browser only.';
+const GUEST = web ? 'Sign in to start learning.' : 'Your progress is saved in this browser only.';
 let account = null;                          // account.js, once it has loaded
 let person;                                  // undefined: not known yet, null: signed out
+let broken = false;                          // true when account.js could not load
+let gated = false;                           // true while the sign-in page is showing
 let loadedAt = 0, teacher = false, told = '';   // told: the summary the teacher's list was last given
 function startAccounts() {
   import('./account.js').then(a => { account = a; a.watch(p => meet(p)); })
-    .catch(() => { person = null; if (location.hash === '#account') show(true); });
+    .catch(() => { person = null; broken = true; show(true); });
 }
 function forget() { store.docs = {}; store.queue = {}; store.server = {}; store.uid = null; drafts = {}; keep(); }
 function meet(p) {                           // runs when the page opens, and at every sign-in and sign-out
@@ -140,7 +142,8 @@ function meet(p) {                           // runs when the page opens, and at
     if (store.uid && !Object.keys(store.queue).length) forget();   // it is safe in the account, so leave nothing behind here
     say(GUEST);
   }
-  refresh();
+  if (p && gated && /^#?(account)?$/.test(location.hash)) location.hash = 'home';   // after signing in, start on the home page
+  if (!p || gated) show(!p); else refresh();
 }
 const refresh = () => { if (!busy && !(page.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) show(true); else marks(); };
 async function pull(p, quiet) {              // quiet: leave the page as it is
@@ -234,7 +237,27 @@ const accountActs = {
   }
 };
 const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.4 38 47 31.8 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 010-9.2l-8-6.2a24 24 0 000 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>';
-const nudge = () => web && person === null ? '<p class="nudge"><a href="#account">Sign in</a> to keep your progress on every device.</p>' : '';
+const privacy = () => `<ul>
+    <li>The school keeps your <strong>name, email address and picture</strong> from Google, and your <strong>progress</strong>: finished lessons, quiz answers, code, notes and project work.</li>
+    <li><strong>The teacher who runs this school can see all of it</strong>, including your notes and project work. Other learners cannot.</li>
+    <li>It is stored with Google Firebase and used only to run this school.</li>
+    <li>Never put passwords, API keys or your clients' personal details in your code, notes or project work here.</li>
+    <li>You can delete your account, with all your progress, at any time. Choose your name at the top of the page.</li>
+    <li>Videos play from YouTube, which has its own privacy rules.</li></ul>
+    <p>Questions? <a href="https://github.com/benny-dev28/automation-school/issues" target="_blank" rel="noopener">Ask on GitHub</a>. Everyone can read what you write there.</p>`;
+function gatePage() {                         // the first thing everyone sees until they sign in
+  const insideApp = /FBAN|FBAV|Instagram|; wv\)/.test(navigator.userAgent), before = Object.keys(store.docs).some(id => id !== 'settings');
+  return `<section class="band desk gatepage"><div class="in"><div>
+    <h1 tabindex="-1">Automation School</h1>
+    <p>Two free courses for complete beginners, Python for automation and AI automation. Sign in to start.</p>
+    <button class="google" data-do="enter"${account ? '' : ' disabled'}>${G}Continue with Google</button>
+    <p class="told say" role="status">${broken ? 'Sign-in could not load. Check your internet connection, turn off any ad blocker for this page, then refresh.' : ''}</p>
+    <p class="note"><strong>The teacher who runs this school can see your progress</strong>, with your name and email address. Other learners cannot.</p>
+    ${before ? '<p class="note">What you have already done in this browser moves into your account.</p>' : ''}
+    ${insideApp ? '<p class="note">Google may not let you sign in from inside another app. If it does not work, open this page in Chrome or Safari.</p>' : ''}
+    </div><div class="books" aria-hidden="true">${book('py').replace('<a ', '<a tabindex="-1" ')}${book('ai').replace('<a ', '<a tabindex="-1" ')}${pencil}</div></div></section>
+  <section class="band"><h2 style="margin-bottom:16px">Your privacy</h2>${privacy()}</section>`;
+}
 /* ---------- the teacher's pages ---------- */
 let class_ = null;                           // the list of students, once it has loaded
 const when = t => t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -272,20 +295,12 @@ function studentWork(s, docs) {
 }
 function accountPage() {
   const all = [...flat('py'), ...flat('ai')];
-  return `${strip('py', '<a href="#home">Home</a>', person ? `Hello, ${person.name.split(' ')[0] || 'learner'}` : 'Your account', person ? '' : 'Sign in to keep your progress safe and carry on from any device. You can also learn without an account.')}<div class="band account">
-  <section>${person ? `<p>You are signed in as <strong>${esc(person.name)}</strong>, ${esc(person.email)}. You have finished ${count(all)} of ${all.length} lessons and projects.</p><p class="row">${teacher ? '<a class="btn tint" href="#students">See my students</a>' : ''}<button data-do="leave">Sign out</button></p>`
-    : `<p><button class="google" data-do="enter"${account ? '' : ' disabled'}>${G}Continue with Google</button></p><p><strong>The teacher who runs this school can see your progress</strong>, together with your name and email address. Other learners cannot.</p><p>Anything you have already done in this browser moves into your account.</p>`}
-  <p class="told say" role="status"></p></section>
-  <section><h2>Your privacy</h2><ul>
-    <li><strong>Without an account</strong>, your progress stays in this browser.</li>
-    <li><strong>With an account</strong>, the school keeps your name, email address and picture from Google, and your progress: finished lessons, quiz answers, code, notes and project work.</li>
-    <li><strong>The teacher who runs this school can see all of it</strong>, including your notes and project work. Other learners cannot.</li>
-    <li>It is stored with Google Firebase and used only to run this school.</li>
-    <li>Never put passwords, API keys or your clients' personal details in your code, notes or project work here.</li>
-    <li>Videos play from YouTube, which has its own privacy rules.</li></ul>
-    <p>Questions? <a href="https://github.com/benny-dev28/automation-school/issues" target="_blank" rel="noopener">Ask on GitHub</a>. Everyone can read what you write there.</p></section>
-  ${person ? `<section><h2>Delete my account</h2><p>This removes your account and all your progress from the school. You cannot undo it.</p><p><button data-do="removeask">Delete my account</button></p>
-    <div class="sure" hidden><p><strong>Delete everything?</strong> Google will ask you to confirm that it is you.</p><p class="row"><button class="danger" data-do="remove">Yes, delete my account</button><button data-do="removeno">Keep my account</button></p></div></section>` : ''}</div>`;
+  return `${strip('py', '<a href="#home">Home</a>', `Hello, ${person.name.split(' ')[0] || 'learner'}`, '')}<div class="band account">
+  <section><p>You are signed in as <strong>${esc(person.name)}</strong>, ${esc(person.email)}. You have finished ${count(all)} of ${all.length} lessons and projects.</p>
+    <p class="row">${teacher ? '<a class="btn tint" href="#students">See my students</a>' : ''}<button data-do="leave">Sign out</button></p><p class="told say" role="status"></p></section>
+  <section><h2>Your privacy</h2>${privacy()}</section>
+  <section><h2>Delete my account</h2><p>This removes your account and all your progress from the school. You cannot undo it.</p><p><button data-do="removeask">Delete my account</button></p>
+    <div class="sure" hidden><p><strong>Delete everything?</strong> Google will ask you to confirm that it is you.</p><p class="row"><button class="danger" data-do="remove">Yes, delete my account</button><button data-do="removeno">Keep my account</button></p></div></section></div>`;
 }
 
 /* ---------- progress ---------- */
@@ -336,7 +351,7 @@ function home() {
   return `<section class="band desk"><div class="in"><div>
     <h1>Automation School</h1>
     <p>Two courses that take you from your very first line of code to automations that run a real business. Watch, practise on the page, then build.</p>
-    ${next ? `<a class="btn main" href="#${next.id}">${started ? 'Continue' : 'Start'}: ${esc(next.title)}</a>` : '<a class="btn main" href="#report">You finished! See your certificates</a>'}${nudge()}
+    ${next ? `<a class="btn main" href="#${next.id}">${started ? 'Continue' : 'Start'}: ${esc(next.title)}</a>` : '<a class="btn main" href="#report">You finished! See your certificates</a>'}
     </div><div class="books">${book('py')}${book('ai')}${pencil}</div></div></section>
   <section class="band plan"><h2>Your study plan</h2>
     <div class="two" style="margin-top:18px;gap:18px 32px"><p style="margin:0"><label for="set-order">Which course first?</label>${pick('set-order', [['py-first', 'Python first, then AI (best for most beginners)'], ['mix', 'Both together (best for freelancing)'], ['ai-first', 'AI basics first, then Python']], plan())}</p>
@@ -415,7 +430,7 @@ function projectPage(p) {
 }
 function report() {
   const score = m => { let right = 0, seen = 0; for (const l of m.lessons) for (const [n, k] of Object.entries(doc(l.id).quiz || {})) { seen++; if (l.quiz[n]?.ok === k) right++; } return seen ? `${right} of ${seen}` : ''; };
-  return `${strip('py', '<a href="#home">Home</a>', 'Report card', '')}<div class="band">${nudge()}${['py', 'ai'].map(c => {
+  return `${strip('py', '<a href="#home">Home</a>', 'Report card', '')}<div class="band">${['py', 'ai'].map(c => {
     const all = flat(c), over = all.every(x => isDone(x.id)), last = Math.max(0, ...all.map(x => doc(x.id).at || 0));
     return `<section class="${c}" style="margin-bottom:56px"><h2>${esc(courses[c].title)}</h2><div class="bar"><b data-bar="${c}"></b></div><p><span data-count="${c}"></span> lessons and projects done</p>
     <div class="wrap"><table><thead><tr><th>Module</th><th>Lessons</th><th>Quiz answers right</th><th>Project</th></tr></thead><tbody>${courses[c].modules.map(m => `<tr><td><a href="#${m.id}">${esc(m.title)}</a></td><td>${count(m.lessons)} of ${m.lessons.length}</td><td>${score(m)}</td><td>${isDone(m.project.id) ? 'Handed in' : ''}</td></tr>`).join('')}</tbody></table></div>
@@ -439,6 +454,14 @@ function search() {
 function show(stay) {
   const id = location.hash.slice(1) || 'home', x = items[id], mod = items[id + '-project']?.module;
   stopRun();
+  gated = web && !person;
+  document.body.classList.toggle('gate', gated);
+  if (gated) {
+    page.innerHTML = person === null ? gatePage() : '<div class="band"><p>Opening your books...</p></div>';
+    document.title = 'Sign in | Automation School';
+    if (!stay) scrollTo(0, 0);
+    return;
+  }
   page.innerHTML = x ? (x.steps ? projectPage(x) : lessonPage(x)) : mod ? coursePage(mod.course) : courses[id] ? coursePage(id) : id === 'report' ? report() : id === 'search' ? searchPage() : web && id === 'account' ? accountPage() : web && id === 'students' ? studentsPage() : web && id.startsWith('student-') ? studentPage(id.slice(8)) : home();
   for (const a of $$('header.top a')) a.toggleAttribute('aria-current', a.hash === '#' + (x?.course || mod?.course || (id.startsWith('student-') ? 'students' : id)));
   document.title = (x?.title || (courses[id] || courses[mod?.course])?.title || { report: 'Report card', search: 'Search', account: 'Your account', students: 'Students' }[id] || 'Two courses for beginners') + ' | Automation School';
