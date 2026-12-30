@@ -37,17 +37,24 @@ export const summary = (uid, facts) => setDoc(doc(db, 'learners', uid), facts);
 export const isTeacher = uid => getDoc(doc(db, 'teachers', uid)).then(d => d.exists(), () => false);
 export const students = async () => (await getDocs(collection(db, 'learners'))).docs.map(d => ({ ...d.data(), uid: d.id }));
 
-// Certificates. Anyone can open one if they know its number, so that a client or employer can check it.
-const mine = uid => getDocs(query(collection(db, 'certificates'), where('uid', '==', uid)));
-const facts = d => ({ ...d.data(), number: d.id, at: d.data().at?.toMillis?.() || 0 });
-export const certificate = async number => { const d = await getDoc(doc(db, 'certificates', number)); return d.exists() ? facts(d) : null; };
-export async function issue(uid, number, about) {      // at most one for each course: asking again returns the first one
-  const had = (await mine(uid)).docs.map(facts).find(c => c.course === about.course);
-  if (had) return had;
-  await setDoc(doc(db, 'certificates', number), { ...about, uid, at: serverTimestamp() });
+// Certificates, and the teacher's notes about them. The rules let only teachers create either.
+// Anyone can open one certificate if they know its number, so that a client or employer can check it.
+const plain = d => ({ ...d.data(), id: d.id, at: d.data().at?.toMillis?.() || 0 });
+const those = async (name, uid) => (await getDocs(uid ? query(collection(db, name), where('uid', '==', uid)) : collection(db, name))).docs;
+// Everything for one learner, or, for a teacher who leaves out the uid, for the whole school.
+export async function papers(uid) {
+  const [certificates, feedback] = await Promise.all([those('certificates', uid), those('feedback', uid)]);
+  return { certificates: certificates.map(plain).map(c => ({ ...c, number: c.id })), feedback: feedback.map(plain) };
+}
+export const certificate = async number => { const d = await getDoc(doc(db, 'certificates', number)); return d.exists() ? { ...plain(d), number } : null; };
+export async function approve(number, about) {         // at most one for each learner and course
+  const had = (await those('certificates', about.uid)).map(plain).find(c => c.course === about.course);
+  if (had) return { ...had, number: had.id };
+  await setDoc(doc(db, 'certificates', number), { ...about, at: serverTimestamp() });
   return certificate(number);
 }
-export const withdraw = number => deleteDoc(doc(db, 'certificates', number));   // the rules allow this for teachers
+export const sendBack = (uid, course, message) => setDoc(doc(db, 'feedback', `${uid}-${course}`), { uid, course, message, at: serverTimestamp() });
+export const withdraw = number => deleteDoc(doc(db, 'certificates', number));
 
 export async function remove() {             // the learner confirms with Google first, then everything goes
   const u = auth.currentUser;
@@ -55,7 +62,7 @@ export async function remove() {             // the learner confirms with Google
   const all = await getDocs(progress(u.uid));
   await Promise.all(all.docs.map(d => deleteDoc(d.ref)));
   await deleteDoc(doc(db, 'learners', u.uid));
-  const certificates = await mine(u.uid).catch(e => { if (e.code === 'permission-denied') return { docs: [] }; throw e; });
-  await Promise.all(certificates.docs.map(d => deleteDoc(d.ref)));
+  const about = await Promise.all(['certificates', 'feedback'].map(name => those(name, u.uid).catch(e => { if (e.code === 'permission-denied') return []; throw e; })));
+  await Promise.all(about.flat().map(d => deleteDoc(d.ref)));
   await deleteUser(u);
 }

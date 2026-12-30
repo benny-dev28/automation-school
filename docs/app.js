@@ -131,14 +131,14 @@ function forget() { store.docs = {}; store.queue = {}; store.server = {}; store.
 function meet(p) {                           // runs when the page opens, and at every sign-in and sign-out
   store.ready = false;
   person = p;
-  teacher = false; told = ''; class_ = null;
+  teacher = false; told = ''; class_ = null; record = null;
   $('#students').hidden = true;
   $('#me').textContent = p ? p.name.split(' ')[0].slice(0, 14) || 'Account' : 'Sign in';
   if (p) {
     if (store.uid && store.uid !== p.uid) forget();         // someone else used this browser before
     say('Getting your progress...');
     pull(p);
-    account.isTeacher(p.uid).then(yes => { if (person !== p || !yes) return; teacher = true; $('#students').hidden = false; if (/^#(account|student)/.test(location.hash)) refresh(); });
+    account.isTeacher(p.uid).then(yes => { if (person !== p || !yes) return; teacher = true; $('#students').hidden = false; if (/^#(account|student)/.test(location.hash)) refresh(); else loadStudents(); });
   } else {
     if (store.uid && !Object.keys(store.queue).length) forget();   // it is safe in the account, so leave nothing behind here
     say(GUEST);
@@ -150,8 +150,8 @@ function meet(p) {                           // runs when the page opens, and at
 }
 const refresh = () => { if (!busy && !(page.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) show(true); else marks(); };
 async function pull(p, quiet) {              // quiet: leave the page as it is
-  let server;
-  try { server = await account.load(p.uid); } catch (e) {
+  let server, fresh;
+  try { [server, fresh] = await Promise.all([account.load(p.uid), readRecord(p.uid)]); } catch (e) {
     if (person !== p) return;
     if (FINAL.test(e?.code)) return say(`Your account's progress could not be opened (${e.code}). New work is kept in this browser.`);
     say('Your account could not be reached. New work is kept in this browser, and the school will try again.');
@@ -166,6 +166,7 @@ async function pull(p, quiet) {              // quiet: leave the page as it is
     }
     store.uid = p.uid;
   }
+  record = fresh;
   store.server = server;
   store.docs = { ...server };
   for (const [id, change] of Object.entries(store.queue)) store.docs[id] = { ...store.docs[id], ...change };
@@ -187,7 +188,7 @@ function marksOf(docs, course) {               // how far someone is, from their
 function summarise() {
   if (!store.ready || !person || store.busy || Object.keys(store.queue).length) return;
   const py = marksOf(store.docs, 'py'), ai = marksOf(store.docs, 'ai');
-  const facts = { name: person.name, email: person.email, py: py.done, ai: ai.done, projects: py.projects + ai.projects, right: py.right + ai.right, answered: py.answered + ai.answered, certificates: ['py', 'ai'].map(c => held(c).number).filter(Boolean) };
+  const facts = { name: person.name, email: person.email, py: py.done, ai: ai.done, projects: py.projects + ai.projects, right: py.right + ai.right, answered: py.answered + ai.answered, asks: ['py', 'ai'].filter(c => request(c).asked).map(c => ({ course: c, asked: request(c).asked, after: request(c).after || 0 })) };
   const now = JSON.stringify(facts) + new Date().toDateString();
   if (now === told) return;
   told = now;
@@ -245,7 +246,7 @@ const privacy = () => `<ul>
     <li><strong>The teacher who runs this school can see all of it</strong>, including your notes and project work. Other learners cannot.</li>
     <li>It is stored with Google Firebase and used only to run this school.</li>
     <li>Never put passwords, API keys or your clients' personal details in your code, notes or project work here.</li>
-    <li>If you finish a course and create a certificate, anyone who has its number can check your name, the course and the date.</li>
+    <li>If you finish a course and ask for a certificate, your teacher looks at your work first. Once it is approved, anyone who has its number can check your name, the course and the date.</li>
     <li>You can delete your account, with all your progress, at any time. Choose your name at the top of the page.</li>
     <li>Videos play from YouTube, which has its own privacy rules.</li></ul>
     <p>Questions? <a href="https://github.com/benny-dev28/automation-school/issues" target="_blank" rel="noopener">Ask on GitHub</a>. Everyone can read what you write there.</p>`;
@@ -262,71 +263,99 @@ function gatePage() {                         // the first thing everyone sees u
     </div><div class="books" aria-hidden="true">${book('py').replace('<a ', '<a tabindex="-1" ')}${book('ai').replace('<a ', '<a tabindex="-1" ')}${pencil}</div></div></section>
   <section class="band"><h2 style="margin-bottom:16px">Your privacy</h2>${privacy()}</section>`;
 }
-/* ---------- certificates ---------- */
+/* ---------- certificates: the learner asks, the teacher approves ---------- */
 const NUMBER = /^AS-(PY|AI)-[A-Z0-9]{8}$/;
-const held = c => doc('certificate-' + c);    // the learner's own note of a certificate: number, name, at, lessons, projects
+const NOTHING = { certificates: [], feedback: [] };
+let record = null;                            // this learner's certificates and the teacher's notes, once loaded
+const request = c => doc('certificate-' + c); // the learner's own part: name, asked, after, seen
+const held = c => record?.certificates.find(x => x.course === c);
+const noteOn = c => record?.feedback.find(x => x.course === c);
 const complete = c => flat(c).every(x => isDone(x.id));
+// A request is open until the teacher approves it or answers it. "after" is the time of the last answer the learner had seen.
+const isOpen = (ask, certificate, note) => !!ask?.asked && !certificate && !(note && note.at > (ask.after || 0));
+const stage = c => held(c) ? 'have' : isOpen(request(c), null, noteOn(c)) ? 'waiting' : !complete(c) ? 'learning' : noteOn(c) && request(c).asked ? 'back' : 'ready';
 const longDate = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const checkLink = number => location.origin + location.pathname + '#verify-' + number;
-const tidyName = t => t.replace(/\s+/g, ' ').trim().slice(0, 60);
+const tidyName = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 let printer = null;                           // certificate.js, loaded only when somebody needs it
 const press = async () => printer ||= await import('./certificate.js');
 const sizes = c => ({ lessons: courses[c].modules.flatMap(m => m.lessons).length, projects: courses[c].modules.length });
+const quoted = text => `<blockquote>${esc(text).replace(/\n/g, '<br>')}</blockquote>`;
 function certificatePage(c) {
-  const all = flat(c), had = held(c), left = all.filter(x => !isDone(x.id));
-  const top = strip(c, '<a href="#report">Report card</a>', had.number ? 'Your certificate' : complete(c) ? 'You did it!' : 'Your certificate', had.number ? `You finished ${courses[c].title}. Well done!` : complete(c) ? `You finished every lesson and project of ${courses[c].title}. Now create your certificate.` : `Finish every lesson and project of ${courses[c].title} to earn it.`);
+  const all = flat(c), left = all.filter(x => !isDone(x.id)), now = stage(c), title = courses[c].title;
+  const [h, text] = { have: ['Your certificate', `You finished ${title}. Well done!`], waiting: ['Your certificate', 'Your teacher is looking at your work.'], back: ['Almost there', 'Your teacher would like you to improve something first.'],
+    ready: ['You did it!', `You finished every lesson and project of ${title}. Now ask for your certificate.`], learning: ['Your certificate', `Finish every lesson and project of ${title} to earn it.`] }[now];
+  const page_ = inside => `<div class="${c}">${strip(c, '<a href="#report">Report card</a>', h, text)}<div class="band certpage" data-course="${c}">${inside}</div></div>`;
   const picture = '<canvas class="paper" role="img" aria-label="Your certificate"></canvas>';
-  if (had.number) return `<div class="${c}">${top}<div class="band certpage" data-course="${c}">${picture}
-    <p class="row"><button class="tint" data-do="certpdf">Download PDF</button><button data-do="certpng">Download picture</button><button data-do="certlink">Copy the link to check it</button></p>
+  if (now === 'have') return page_(`${picture}<p class="row"><button class="tint" data-do="certpdf">Download PDF</button><button data-do="certpng">Download picture</button><button data-do="certlink">Copy the link to check it</button></p>
     <p class="told say" role="status"></p><p>Send the link with your certificate. Anyone who opens it can see that it is genuine.</p>
-    <p class="small">This is a certificate of completion from this school. It is not an official qualification.</p></div></div>`;
-  if (complete(c)) return `<div class="${c}">${top}<div class="band certpage" data-course="${c}">
-    <p><label for="cert-name">Your full name, as it should appear</label><input id="cert-name" maxlength="60" autocomplete="name" value="${esc(tidyName(doc('settings').name || person.name))}"></p>${picture}
-    <p><strong>Check the spelling.</strong> You cannot change the name afterwards. Anyone who has the certificate number can see your name, the course and the date.</p>
-    <p class="row"><button class="tint" data-do="certmake"${store.ready ? '' : ' disabled'}>Create my certificate</button></p><p class="told say" role="status"></p></div></div>`;
-  return `<div class="${c}">${top}<div class="band"><div class="bar" style="max-width:560px"><b data-bar="${c}"></b></div><p><span data-count="${c}"></span> done. Next:</p><ul>${left.slice(0, 5).map(x => `<li><a href="#${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>${left.length > 5 ? `<p>And ${left.length - 5} more.</p>` : ''}</div></div>`;
+    <p class="small">This is a certificate of completion from this school. It is not an official qualification.</p>`);
+  if (now === 'waiting') return page_(`<p>You asked for your certificate on <strong>${longDate(num(request(c).asked))}</strong>, in the name <strong>${esc(request(c).name)}</strong>.</p><p>Your teacher checks your projects before approving it. Come back to this page to see the answer. You will also see it on the home page.</p>`);
+  if (now === 'learning') return page_(`<div class="bar" style="max-width:560px"><b data-bar="${c}"></b></div><p><span data-count="${c}"></span> done. Next:</p><ul>${left.slice(0, 5).map(x => `<li><a href="#${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>${left.length > 5 ? `<p>And ${left.length - 5} more.</p>` : ''}`);
+  return page_(`${now === 'back' ? `<p><strong>Your teacher wrote:</strong></p>${quoted(noteOn(c).message)}<p>Make the changes in your projects, then ask again.</p>` : ''}
+    <p><label for="cert-name">Your full name, as it should appear</label><input id="cert-name" maxlength="60" autocomplete="name" value="${esc(tidyName(request(c).name || doc('settings').name || person.name))}"></p>${picture}
+    <p><strong>Check the spelling.</strong> Your teacher looks at your projects and then approves your certificate. After that, anyone who has its number can see your name, the course and the date.</p>
+    <p class="row"><button class="tint" data-do="certask"${store.ready ? '' : ' disabled'}>${now === 'back' ? 'Ask again' : 'Ask for my certificate'}</button></p><p class="told say" role="status"></p>`);
 }
-const onPaper = c => { const had = held(c); return { course: c, title: courses[c].title, ...sizes(c), ...(had.number ? { name: had.name, lessons: had.lessons, projects: had.projects, date: longDate(had.at), number: had.number, check: checkLink(had.number).replace(/^https?:\/\//, '') } : { name: tidyName($('#cert-name').value) || 'Your name', date: longDate(Date.now()), number: 'You get it in a moment' }) }; };
+const onPaper = c => { const had = held(c); return { course: c, title: courses[c].title, ...sizes(c), ...(had ? { name: had.name, lessons: had.lessons, projects: had.projects, date: longDate(had.at), number: had.number, check: checkLink(had.number).replace(/^https?:\/\//, '') } : { name: tidyName($('#cert-name').value) || 'Your name', date: 'When approved', number: 'When approved' }) }; };
 async function paper() {
   const box_ = $('.certpage'), canvas = $('.paper');
-  if (!box_) return;
+  if (!canvas) return;
   const facts = onPaper(box_.dataset.course);   // read the page now: the learner may leave while the picture is being drawn
   try { await (await press()).draw(canvas, facts); } catch { if (canvas.isConnected) $('.told').textContent = 'The picture could not be drawn. Refresh the page to try again.'; }
 }
-async function stillValid(c) {                // a teacher can remove a certificate, for example to correct a name
-  const had = held(c);
-  if (!had.number || !store.ready) return;
-  const real = await account.certificate(had.number).catch(() => undefined);
-  if (real === null && held(c).number === had.number) { save('certificate-' + c, { number: '' }); if (location.hash === '#certificate-' + c) show(true); }
+const readRecord = uid => account.papers(uid).catch(e => { if (e?.code === 'permission-denied') return NOTHING; throw e; });
+async function freshen(c) {                   // has the teacher answered since the page was loaded?
+  if (!person || !store.ready) return;
+  const p = person, was = stage(c), fresh = await readRecord(p.uid).catch(() => null);
+  if (!fresh || person !== p) return;
+  record = fresh;
+  if (stage(c) !== was && location.hash === '#certificate-' + c && document.activeElement?.id !== 'cert-name') show(true);
+  if (held(c) && request(c).seen !== held(c).number) save('certificate-' + c, { seen: held(c).number });
 }
 const newNumber = c => `AS-${c.toUpperCase()}-${[...crypto.getRandomValues(new Uint8Array(8))].map(n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('')}`;
-function hand_(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+function giveFile(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
 const fileName = c => `automation-school-${c === 'py' ? 'python' : 'ai'}-certificate`;
+const news = () => !web || !record ? '' : ['py', 'ai'].map(c => {   // the teacher's answer, on the home page
+  if (held(c) && request(c).seen !== held(c).number) return `<p class="news">Your certificate for ${esc(courses[c].title)} is ready. <a href="#certificate-${c}">See it</a></p>`;
+  if (stage(c) === 'back') return `<p class="news">Your teacher wrote to you about your certificate for ${esc(courses[c].title)}. <a href="#certificate-${c}">Read it</a></p>`;
+  return stage(c) === 'ready' ? `<p class="news">You finished ${esc(courses[c].title)}. <a href="#certificate-${c}">Ask for your certificate</a></p>` : '';
+}).join('');
 const certActs = {
-  certmake: async b => {
-    const c = b.closest('.certpage').dataset.course, out = $('.told'), name = tidyName($('#cert-name').value);
-    if (name.length < 2) { out.textContent = 'Write your full name first.'; return $('#cert-name').focus(); }
-    b.disabled = true; out.textContent = 'Creating your certificate...';
-    try {
-      const made = await account.issue(person.uid, newNumber(c), { course: c, name, ...sizes(c) });
-      save('certificate-' + c, { number: made.number, name: made.name, at: made.at, lessons: made.lessons, projects: made.projects });
-      show();
-    } catch (e) {
-      b.disabled = false;
-      out.textContent = e?.code === 'permission-denied' ? 'Certificates are not switched on in this school yet. Please tell your teacher. Your progress is safe.' : `Your certificate could not be created${e?.code ? ` (${e.code})` : ''}. Check your internet connection and try again.`;
-    }
+  certask: b => {
+    const c = b.closest('.certpage').dataset.course, name = tidyName($('#cert-name').value);
+    if (name.length < 2) { $('.told').textContent = 'Write your full name first.'; return $('#cert-name').focus(); }
+    save('certificate-' + c, { name, asked: Date.now(), after: noteOn(c)?.at || 0 });
+    show();
   },
-  certpdf: async b => { const c = b.closest('.certpage').dataset.course; hand_(await (await press()).pdf($('.paper'), `Certificate of completion, ${courses[c].title}, ${held(c).name}`), fileName(c) + '.pdf'); },
-  certpng: b => { const c = b.closest('.certpage').dataset.course; $('.paper').toBlob(blob => hand_(blob, fileName(c) + '.png')); },
+  certpdf: async b => { const c = b.closest('.certpage').dataset.course; giveFile(await (await press()).pdf($('.paper'), `Certificate of completion, ${courses[c].title}, ${held(c).name}`), fileName(c) + '.pdf'); },
+  certpng: b => { const c = b.closest('.certpage').dataset.course; $('.paper').toBlob(blob => giveFile(blob, fileName(c) + '.png')); },
   certlink: b => copy(checkLink(held(b.closest('.certpage').dataset.course).number), b),
   certcheck: () => { const n = $('#cert-number').value.toUpperCase().replace(/\s+/g, ''); if (!n) return $('#cert-number').focus(); if (location.hash === '#verify-' + n) check(n); else location.hash = 'verify-' + n; },
+  // the teacher's buttons
+  approve: async b => {
+    const box_ = b.closest('.decide'), { uid, course } = box_.dataset, name = tidyName($('input', box_).value), out = $('.told', box_);
+    if (name.length < 2) { out.textContent = 'Write the name first.'; return; }
+    b.disabled = true; out.textContent = 'Approving...';
+    try { const made = await account.approve(newNumber(course), { uid, course, name, ...sizes(course) }); class_.certificates.push(made); decided(uid); }
+    catch (e) { b.disabled = false; out.textContent = refused(e); }
+  },
+  sendback: async b => {
+    const box_ = b.closest('.decide'), { uid, course } = box_.dataset, message = $('textarea', box_).value.trim().slice(0, 2000), out = $('.told', box_);
+    if (!message) { out.textContent = 'Write what the student should improve first.'; return $('textarea', box_).focus(); }
+    b.disabled = true; out.textContent = 'Sending...';
+    try { await account.sendBack(uid, course, message); class_.feedback = class_.feedback.filter(f => f.uid !== uid || f.course !== course).concat({ uid, course, message, at: Date.now() + 600000 }); decided(uid); }
+    catch (e) { b.disabled = false; out.textContent = refused(e); }
+  },
   certremove: async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Click again to remove it'; return; }
     b.disabled = true;
-    try { await account.withdraw(b.dataset.number); b.parentNode.textContent = 'Removed. The student can now create a new one, for example with a corrected name.'; }
-    catch (e) { b.disabled = false; b.textContent = `Not removed (${e.code || 'no connection'}). Try again`; }
+    try { await account.withdraw(b.dataset.number); class_.certificates = class_.certificates.filter(x => x.number !== b.dataset.number); decided(b.dataset.uid); }
+    catch (e) { b.disabled = false; b.textContent = refused(e); }
   }
 };
+const OLDRULES = 'The database still has the old rules. Publish the newest ones in Firebase: Firestore Database, then Rules.';
+const refused = e => e?.code === 'permission-denied' ? OLDRULES : `That did not work (${e?.code || 'no connection'}). Try again.`;
 function verifyPage(number) {                 // open to everyone, without signing in
   return `${strip('py', '<a href="#home">Automation School</a>', 'Check a certificate', 'Every certificate from this school has its own number.')}<div class="band"><p style="max-width:460px"><label for="cert-number">Certificate number</label><input id="cert-number" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AS-PY-XXXXXXXX" value="${esc(number)}"></p>
   <p><button class="tint" data-do="certcheck">Check</button></p><div id="verdict" role="status"></div></div>`;
@@ -342,40 +371,74 @@ async function check(number) {
 }
 
 /* ---------- the teacher's pages ---------- */
-let class_ = null;                           // the list of students, once it has loaded
+let class_ = null;                           // { list, certificates, feedback, old }: everything a teacher sees, once loaded
 const when = t => t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const num = n => Number.isFinite(n) ? n : 0;    // learners write their own summary, so never trust its shape
 const onlyTeachers = () => `${strip('py', '<a href="#home">Home</a>', 'Students', '')}<div class="band"><p>${person === undefined || person && !store.ready ? 'Checking your account...' : 'Only the teacher of this school can open this page.'}</p></div>`;
+const paperOf = (uid, c) => class_.certificates.find(x => x.uid === uid && x.course === c);
+const noteTo = (uid, c) => class_.feedback.find(x => x.uid === uid && x.course === c);
+const askOf = (s, c) => (Array.isArray(s.asks) ? s.asks : []).find(a => a?.course === c);
+const waiting = () => class_ ? class_.list.flatMap(s => ['py', 'ai'].filter(c => isOpen(askOf(s, c), paperOf(s.uid, c), noteTo(s.uid, c))).map(c => ({ s, c, ask: askOf(s, c) }))).sort((a, b) => num(a.ask.asked) - num(b.ask.asked)) : [];
+function tally() { const n = waiting().length; $('#students').textContent = n ? `Students (${n})` : 'Students'; }
 function studentsPage() {
   if (!teacher) return onlyTeachers();
-  if (!class_) loadStudents();
+  loadStudents();
   return `${strip('py', '<a href="#home">Home</a>', 'Students', 'Everyone who has signed in to the school. Choose a name to see their work.')}<div class="band"><div id="class" aria-live="polite">${classTable()}</div></div>`;
 }
 async function loadStudents() {
-  try { class_ = (await account.students()).sort((a, b) => (b.seen || 0) - (a.seen || 0)); } catch (e) { class_ = null; const el = $('#class'); if (el) el.textContent = `The list could not be loaded (${e.code || 'no connection'}). Refresh the page to try again.`; return; }
+  const p = person;
+  try {
+    const [list, papers] = await Promise.all([account.students(), account.papers().catch(e => { if (e?.code === 'permission-denied') return { ...NOTHING, old: true }; throw e; })]);
+    if (person !== p) return;
+    class_ = { list: list.sort((a, b) => num(b.seen) - num(a.seen)), ...papers, certificates: [...papers.certificates], feedback: [...papers.feedback] };
+  } catch (e) { const el = $('#class'); if (el && !class_) el.textContent = `The list could not be loaded (${e.code || 'no connection'}). Refresh the page to try again.`; return; }
+  tally();
   if ($('#class')) $('#class').innerHTML = classTable();
 }
-const num = n => Number.isFinite(n) ? n : 0;    // learners write their own summary, so never trust its shape
-const classTable = () => !class_ ? '<p>Loading...</p>' : !class_.length ? '<p>Nobody has signed in yet.</p>'
-  : `<p><strong>${class_.length}</strong> ${class_.length === 1 ? 'student' : 'students'}</p><div class="wrap"><table class="roll"><thead><tr><th>Name</th><th>Python</th><th>AI</th><th>Projects</th><th>Quiz answers right</th><th>Certificates</th><th>Last here</th></tr></thead><tbody>${class_.map(s =>
-    `<tr><td><a href="#student-${esc(s.uid)}">${esc(s.name || 'No name')}</a><br><span class="small">${esc(s.email)}</span></td><td>${num(s.py)} of ${flat('py').length}</td><td>${num(s.ai)} of ${flat('ai').length}</td><td>${num(s.projects)}</td><td>${num(s.answered) ? `${num(s.right)} of ${num(s.answered)}` : ''}</td><td>${(Array.isArray(s.certificates) ? s.certificates : []).filter(n => NUMBER.test(n)).slice(0, 2).map(n => `<a href="#verify-${n}">${n[3] === 'P' ? 'Python' : 'AI'}</a>`).join(', ')}</td><td>${esc(when(num(s.seen)))}</td></tr>`).join('')}</tbody></table></div>`;
+const classTable = () => !class_ ? '<p>Loading...</p>' : !class_.list.length ? '<p>Nobody has signed in yet.</p>'
+  : `${class_.old ? `<p class="say bad">${OLDRULES} Until then you cannot approve certificates.</p>` : ''}${waiting().length ? `<section class="queue"><h2>Waiting for your approval</h2><ul>${waiting().map(({ s, c, ask }) => `<li><a href="#student-${esc(s.uid)}">${esc(s.name || 'No name')}, ${esc(courses[c].title)}</a><span class="small">asked ${esc(when(num(ask.asked)))}</span></li>`).join('')}</ul></section>` : ''}
+  <p><strong>${class_.list.length}</strong> ${class_.list.length === 1 ? 'student' : 'students'}</p><div class="wrap"><table class="roll"><thead><tr><th>Name</th><th>Python</th><th>AI</th><th>Projects</th><th>Quiz answers right</th><th>Certificates</th><th>Last here</th></tr></thead><tbody>${class_.list.map(s =>
+    `<tr><td><a href="#student-${esc(s.uid)}">${esc(s.name || 'No name')}</a><br><span class="small">${esc(s.email)}</span></td><td>${num(s.py)} of ${flat('py').length}</td><td>${num(s.ai)} of ${flat('ai').length}</td><td>${num(s.projects)}</td><td>${num(s.answered) ? `${num(s.right)} of ${num(s.answered)}` : ''}</td><td>${['py', 'ai'].map(c => { const had = paperOf(s.uid, c), name = c === 'py' ? 'Python' : 'AI'; return had ? `<a href="#verify-${esc(had.number)}">${name}</a>` : isOpen(askOf(s, c), null, noteTo(s.uid, c)) ? `${name}, waiting` : ''; }).filter(Boolean).join('<br>')}</td><td>${esc(when(num(s.seen)))}</td></tr>`).join('')}</tbody></table></div>`;
+let opened = null;                            // the student whose work is on the screen
 function studentPage(uid) {
   if (!teacher) return onlyTeachers();
-  const show_ = (s, docs) => { const el = $('#one'); if (el && el.dataset.uid === uid) { $('.strip h1').textContent = s?.name || 'Student'; el.innerHTML = studentWork(s, docs); } };
-  Promise.all([class_ ? null : loadStudents(), account.load(uid)]).then(([, docs]) => show_(class_?.find(s => s.uid === uid), docs))
+  opened = null;
+  Promise.all([loadStudents(), account.load(uid)]).then(([, docs]) => { opened = { uid, docs }; drawStudent(); })
     .catch(e => { const el = $('#one'); if (el) el.textContent = `This student's work could not be loaded (${e.code || 'no connection'}).`; });
-  return `${strip('py', '<a href="#students">Students</a>', 'Student', '')}<div class="band"><div id="one" data-uid="${esc(uid)}" aria-live="polite"><p>Loading...</p></div></div>`;
+  return `${strip('py', '<a href="#students">Students</a>', 'Student', '')}<div class="band"><div id="one" data-uid="${esc(uid)}"><p>Loading...</p></div></div>`;
 }
-function studentWork(s, docs) {
+function drawStudent() {
+  const el = $('#one');
+  if (!el || !opened || el.dataset.uid !== opened.uid || !class_) return;
+  const s = class_.list.find(x => x.uid === opened.uid);
+  $('.strip h1').textContent = s?.name || 'Student';
+  el.innerHTML = studentWork(s, opened.docs, opened.uid);
+}
+function decided(uid) { tally(); if (opened?.uid === uid) { drawStudent(); $('#one h2')?.scrollIntoView({ block: 'center' }); } }
+function certificatePanel(c, docs, uid) {      // where the teacher approves, sends back or removes
+  const ask = docs['certificate-' + c], had = paperOf(uid, c), note = noteTo(uid, c), title = esc(courses[c].title);
+  if (had) return `<section class="decide ${c}"><h2>${title}: certificate approved</h2><p>For <strong>${esc(had.name)}</strong>, number <a href="#verify-${esc(had.number)}">${esc(had.number)}</a>, ${esc(longDate(num(had.at)))}.</p><p><button data-do="certremove" data-number="${esc(had.number)}" data-uid="${esc(uid)}">Remove this certificate</button></p><p class="small">Remove it if something is wrong, such as the name. The request then comes back here, so you can approve it again.</p></section>`;
+  if (!ask?.asked) return '';
+  if (!isOpen(ask, null, note)) return `<section class="decide ${c}"><h2>${title}: sent back</h2><p>You wrote:</p>${quoted(note.message)}<p>The student can improve their work and ask again.</p></section>`;
+  const m = marksOf(docs, c), all = flat(c).length;
+  return `<section class="decide ${c}" data-uid="${esc(uid)}" data-course="${c}"><h2>${title}: waiting for your approval</h2>
+    <p>Finished <strong>${m.done} of ${all}</strong> lessons and projects. Quiz answers right: <strong>${m.right} of ${m.answered}</strong>. Read their project work below before you decide.</p>
+    ${m.done < all ? '<p class="say bad">This student has not finished everything.</p>' : ''}${note ? `<p class="small">Last time you wrote: ${esc(note.message)}</p>` : ''}
+    <p><label for="name-${c}">Name on the certificate</label><input id="name-${c}" maxlength="60" value="${esc(tidyName(ask.name))}"></p>
+    <p><button class="tint" data-do="approve">Approve the certificate</button></p>
+    <p><label for="back-${c}">Or tell the student what to improve first</label><textarea id="back-${c}" rows="3" maxlength="2000" placeholder="For example: your expense tracker does not show a total for each category yet."></textarea></p>
+    <p><button data-do="sendback">Send it back</button></p><p class="told say" role="status"></p></section>`;
+}
+function studentWork(s, docs, uid) {
   const done = x => !!docs[x.id]?.done;
   const handed = ['py', 'ai'].flatMap(c => courses[c].modules).filter(m => docs[m.project.id]?.work || done(m.project));
-  const papers = ['py', 'ai'].map(c => docs['certificate-' + c]).filter(d => NUMBER.test(d?.number));
-  return `<p>${s ? `${esc(s.email)}. Last here ${esc(when(num(s.seen)))}.` : ''}</p>${papers.length ? `<section style="margin:30px 0"><h2 style="margin-bottom:12px">Certificates</h2>${papers.map(d => `<p class="row"><span>${d.number[3] === 'P' ? 'Python' : 'AI'}, for ${esc(d.name)}: <a href="#verify-${d.number}">${d.number}</a></span><button data-do="certremove" data-number="${d.number}">Remove</button></p>`).join('')}</section>` : ''}${['py', 'ai'].map(c => `<section class="${c}" style="margin:34px 0"><h2>${esc(courses[c].title)}</h2>
+  return `<p>${s ? `${esc(s.email)}. Last here ${esc(when(num(s.seen)))}.` : ''}</p>${class_.old ? `<p class="say bad">${OLDRULES}</p>` : ''}${['py', 'ai'].map(c => certificatePanel(c, docs, uid)).join('')}
+  <section style="margin:34px 0"><h2 style="margin-bottom:14px">Project work</h2>${handed.length ? handed.map(m => `<h3 style="margin:22px 0 10px">${esc(m.project.title)}${done(m.project) ? `, handed in ${esc(when(num(docs[m.project.id].at)))}` : ', not handed in yet'}</h3>${docs[m.project.id].work ? box(String(docs[m.project.id].work), 'text', 'Their work') : '<p>Handed in without any text.</p>'}`).join('') : '<p>Nothing yet.</p>'}</section>${['py', 'ai'].map(c => `<section class="${c}" style="margin:34px 0"><h2>${esc(courses[c].title)}</h2>
     <div class="wrap"><table><thead><tr><th>Module</th><th>Lessons</th><th>Quiz answers right</th><th>Project</th></tr></thead><tbody>${courses[c].modules.map(m => {
       let right = 0, answered = 0;
       for (const l of m.lessons) for (const [n, k] of Object.entries(docs[l.id]?.quiz || {})) { answered++; if (l.quiz[n]?.ok === k) right++; }
       return `<tr><td>${esc(m.title)}</td><td>${m.lessons.filter(done).length} of ${m.lessons.length}</td><td>${answered ? `${right} of ${answered}` : ''}</td><td>${done(m.project) ? 'Handed in' : docs[m.project.id]?.work ? 'Started' : ''}</td></tr>`;
-    }).join('')}</tbody></table></div></section>`).join('')}
-  <section><h2 style="margin-bottom:14px">Project work</h2>${handed.length ? handed.map(m => `<h3 style="margin:22px 0 10px">${esc(m.project.title)}${done(m.project) ? `, handed in ${esc(when(num(docs[m.project.id].at)))}` : ', not handed in yet'}</h3>${docs[m.project.id].work ? box(String(docs[m.project.id].work), 'text', 'Their work') : '<p>Handed in without any text.</p>'}`).join('') : '<p>Nothing yet.</p>'}</section>`;
+    }).join('')}</tbody></table></div></section>`).join('')}`;
 }
 function accountPage() {
   const all = [...flat('py'), ...flat('ai')];
@@ -435,7 +498,7 @@ function home() {
   return `<section class="band desk"><div class="in"><div>
     <h1>Automation School</h1>
     <p>Two courses that take you from your very first line of code to automations that run a real business. Watch, practise on the page, then build.</p>
-    ${next ? `<a class="btn main" href="#${next.id}">${started ? 'Continue' : 'Start'}: ${esc(next.title)}</a>` : '<a class="btn main" href="#report">You finished! See your certificates</a>'}
+    ${next ? `<a class="btn main" href="#${next.id}">${started ? 'Continue' : 'Start'}: ${esc(next.title)}</a>` : '<a class="btn main" href="#report">You finished! See your certificates</a>'}${news()}
     </div><div class="books">${book('py')}${book('ai')}${pencil}</div></div></section>
   <section class="band plan"><h2>Your study plan</h2>
     <div class="two" style="margin-top:18px;gap:18px 32px"><p style="margin:0"><label for="set-order">Which course first?</label>${pick('set-order', [['py-first', 'Python first, then AI (best for most beginners)'], ['mix', 'Both together (best for freelancing)'], ['ai-first', 'AI basics first, then Python']], plan())}</p>
@@ -518,7 +581,7 @@ function report() {
     const all = flat(c), over = all.every(x => isDone(x.id)), last = Math.max(0, ...all.map(x => doc(x.id).at || 0));
     return `<section class="${c}" style="margin-bottom:56px"><h2>${esc(courses[c].title)}</h2><div class="bar"><b data-bar="${c}"></b></div><p><span data-count="${c}"></span> lessons and projects done</p>
     <div class="wrap"><table><thead><tr><th>Module</th><th>Lessons</th><th>Quiz answers right</th><th>Project</th></tr></thead><tbody>${courses[c].modules.map(m => `<tr><td><a href="#${m.id}">${esc(m.title)}</a></td><td>${count(m.lessons)} of ${m.lessons.length}</td><td>${score(m)}</td><td>${isDone(m.project.id) ? 'Handed in' : ''}</td></tr>`).join('')}</tbody></table></div>
-    ${web ? `<p style="margin-top:20px">${held(c).number ? `<a class="btn tint" href="#certificate-${c}">See your certificate</a>` : over ? `<a class="btn tint" href="#certificate-${c}">Create your certificate</a>` : `Finish every lesson and project to earn your <a href="#certificate-${c}">certificate</a>.`}</p>` : over ? `<div class="cert"><p>Automation School</p><h3>${esc(doc('settings').name || person?.name || 'Your name')}</h3><p>has finished <strong>${esc(courses[c].title)}</strong>: ${all.length - courses[c].modules.length} lessons and ${courses[c].modules.length} projects, ${new Date(last || Date.now()).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.</p></div>` : `<p style="margin-top:16px">Finish every lesson and project in this course to get your certificate.</p>`}</section>`;
+    ${web ? `<p style="margin-top:20px">${stage(c) !== 'learning' ? `<a class="btn tint" href="#certificate-${c}">${{ have: 'See your certificate', waiting: 'Your certificate: waiting for your teacher', back: 'Your teacher wrote to you', ready: 'Ask for your certificate' }[stage(c)]}</a>` : `Finish every lesson and project to earn your <a href="#certificate-${c}">certificate</a>.`}</p>` : over ? `<div class="cert"><p>Automation School</p><h3>${esc(doc('settings').name || person?.name || 'Your name')}</h3><p>has finished <strong>${esc(courses[c].title)}</strong>: ${all.length - courses[c].modules.length} lessons and ${courses[c].modules.length} projects, ${new Date(last || Date.now()).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.</p></div>` : `<p style="margin-top:16px">Finish every lesson and project in this course to get your certificate.</p>`}</section>`;
   }).join('')}${web ? '' : `<p style="max-width:420px"><label for="set-name">Name on your certificates</label><input id="set-name" autocomplete="name" value="${esc(doc('settings').name || '')}"></p><p class="small">The certificates are a record for you. They are not an official qualification. Employers and clients will care most about your finished projects.</p>`}</div>`;
 }
 function searchPage() {
@@ -554,7 +617,7 @@ function show(stay) {
   $$('.edit textarea').forEach(fit);
   if (matchMedia('(max-width:899px)').matches) $$('.lesson .side details').forEach(d => d.open = false);
   if (id === 'search') { search(); $('#find').focus(); }
-  if (course) { paper(); stillValid(course); }
+  if (course) { paper(); freshen(course); }
   if (open && id.length > 7) check(id.slice(7));
   if (stay) return;
   if (mod && !x) $('#mod-' + id)?.scrollIntoView(); else scrollTo(0, 0);
@@ -683,8 +746,9 @@ const acts = {
       settle();
       if (!(doc(x.id).work || '').trim()) { const el = $('.squared .reply'); el.hidden = false; el.textContent = 'Paste your code first, or a link to it, or a few lines about what you built. Your teacher reads this.'; return $('#work-' + x.id).focus(); }
     }
-    if (!isDone(x.id)) save(x.id, { done: true, at: Date.now() });
-    if (web && complete(x.course) && !held(x.course).number) { location.hash = 'certificate-' + x.course; return; }
+    const justNow = !isDone(x.id);
+    if (justNow) save(x.id, { done: true, at: Date.now() });
+    if (web && justNow && stage(x.course) === 'ready') { location.hash = 'certificate-' + x.course; return; }
     const next = all[all.indexOf(x) + 1]; location.hash = next ? next.id : 'report';
   },
   undo: b => { save(b.dataset.id, { done: false }); show(true); },

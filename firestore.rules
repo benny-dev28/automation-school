@@ -25,19 +25,30 @@ service cloud.firestore {
       allow list: if isTeacher();
     }
 
-    // Anyone who knows a certificate's number can check it. Learners create their own, once, and nobody can edit one.
+    // Anyone who knows a certificate's number can check it. Only a teacher can create one, and nobody can edit one.
     match /certificates/{number} {
       allow get: if true;
       allow list: if isTeacher() || isMe(resource.data.uid);
-      allow create: if isMe(request.resource.data.uid)
+      allow create: if isTeacher()
         && number.matches('AS-(PY|AI)-[A-Z0-9]{8}')
         && request.resource.data.keys().hasOnly(['uid', 'name', 'course', 'lessons', 'projects', 'at'])
+        && request.resource.data.uid is string
         && request.resource.data.course in ['py', 'ai']
         && request.resource.data.name is string
         && request.resource.data.name.size() > 1 && request.resource.data.name.size() <= 60
         && request.resource.data.lessons is int && request.resource.data.projects is int
         && request.resource.data.at == request.time;
       allow delete: if isTeacher() || isMe(resource.data.uid);
+    }
+
+    // A teacher's note when a learner has to improve something before the certificate.
+    match /feedback/{id} {
+      allow read, delete: if isTeacher() || isMe(resource.data.uid);
+      allow create, update: if isTeacher()
+        && id == request.resource.data.uid + '-' + request.resource.data.course
+        && request.resource.data.keys().hasOnly(['uid', 'course', 'message', 'at'])
+        && request.resource.data.message is string && request.resource.data.message.size() <= 2000
+        && request.resource.data.at == request.time;
     }
   }
 }
